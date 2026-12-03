@@ -23,7 +23,7 @@ async function decoder(txt){
    opts.continu : reste ouvert (outil prof) ; sinon se ferme au premier QR.
    opts.reste : fonction → HTML « Encore N élèves à scanner » (outil prof), recalculé après chaque QR lu (comme l'outil gym).
    opts.titre, opts.aide : textes. Renvoie une fonction pour fermer. */
-function scanner(onCode,opts){
+function scanner(onCode,opts){sonPret();
   opts=opts||{};
   const v=document.createElement('div');
   v.className='scan-voile';
@@ -49,14 +49,14 @@ function scanner(onCode,opts){
       if(r&&r.data&&(r.data!==dernier||Date.now()-dernierT>4000)){
         dernier=r.data;dernierT=Date.now();
         try{
-          let txt=r.data;const pm=/^QRP\|(\w+)\|(\d+)\/(\d+)\|/.exec(txt);
+          let txt=r.data,multi=false;const pm=/^QRP\|(\w+)\|(\d+)\/(\d+)\|/.exec(txt);
           if(pm){const P=PQ[pm[1]]=PQ[pm[1]]||{n:+pm[3],p:{}};P.p[pm[2]]=txt.slice(pm[0].length);const got=Object.keys(P.p).length;
-            if(got<P.n){txt=null;message(got+' / '+P.n+' morceaux lus… continue de viser.');try{navigator.vibrate&&navigator.vibrate(25)}catch(e){}}
-            else{txt='';for(let i=1;i<=P.n;i++)txt+=P.p[i];delete PQ[pm[1]]}}
+            if(got<P.n){txt=null;signalPartie();const L=[];for(let i=1;i<=P.n;i++)L.push('QR '+i+'/'+P.n+(P.p[i]!=null?' ✓':' : en attente'));message('… '+L.join(' · ')+'. Montrez le QR qui manque.',null);msg.className='scan-msg att'}
+            else{txt='';for(let i=1;i<=P.n;i++)txt+=P.p[i];delete PQ[pm[1]];multi=true}}
           if(txt!==null){
           const res=await onCode(txt);
           n++;cpt.textContent=n+' lu'+(n>1?'s':'');
-          message(res||'QR code lu.',true);
+          message((multi?'✓ Tous les QR lus · ':'')+(res||'QR code lu.'),true);multi?signalComplet():signalSimple();
           if(opts.reste){const z=v.querySelector('.scan-manque');if(z)z.innerHTML=opts.reste()}
           try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}
           if(!opts.continu){fermer();return}}
@@ -91,10 +91,24 @@ const QR_MORCEAU=750;
 function morceaux(txt){txt=String(txt);if(txt.length<=QR_MORCEAU)return [txt];
   const tag=Math.random().toString(36).slice(2,6),n=Math.ceil(txt.length/QR_MORCEAU),t=Math.ceil(txt.length/n),out=[];
   for(let i=0;i<n;i++)out.push('QRP|'+tag+'|'+(i+1)+'/'+n+'|'+txt.slice(i*t,(i+1)*t));return out}
+/* Déc. 2026 : plus de défilement automatique — c'est l'élève qui passe au QR suivant quand la tablette du prof a bipé
+   (en plein soleil, la tablette met du temps à viser : le QR reste affiché tant qu'il faut). */
 let H=null;
 function anime(z,parts,info){clearInterval(H);H=null;if(!z)return;let i=0;
+  const old=z.parentNode&&z.parentNode.querySelector('.qrnav-m');if(old)old.remove();
+  let nav=null;if(parts.length>1){nav=document.createElement('div');nav.className='qrnav-m';nav.style.cssText='display:flex;gap:8px;justify-content:center;margin:8px 0';
+    nav.innerHTML='<button type="button" class="bt" data-qrm="-1" style="min-height:48px">◀ Précédent</button><button type="button" class="bt act" data-qrm="1" style="min-height:48px;font-weight:800">Suivant ▶</button>';
+    (info||z).insertAdjacentElement('afterend',nav);nav.onclick=e=>{const b=e.target.closest('[data-qrm]');if(!b||b.disabled)return;e.stopPropagation();i=Math.max(0,Math.min(parts.length-1,i+(+b.dataset.qrm)));peindre()}}
   const peindre=()=>{try{z.innerHTML=svgQR(parts[i])}catch(e){z.innerHTML='<p class="avert">Trop de données pour un QR : utilise l’envoi en ligne.</p>'}
-    if(info)info.textContent=parts.length>1?(i+1)+' / '+parts.length+' · laisse le prof viser jusqu’au bout':''};
-  peindre();if(parts.length>1)H=setInterval(()=>{if(!z.isConnected){clearInterval(H);H=null;return}i=(i+1)%parts.length;peindre()},1100)}
+    if(info)info.textContent=parts.length>1?'QR '+(i+1)+' sur '+parts.length+(i<parts.length-1?' : quand la tablette du prof a bipé, touche « Suivant ».':' : le dernier. Attends le grand signal de la tablette.'):'';
+    if(nav){nav.children[0].disabled=i===0;nav.children[1].disabled=i===parts.length-1}};
+  peindre()}
+/* Sons (déc. 2026) : débloqués à l'ouverture du scanner (iPad), petit bip par partie, signal fort quand toutes les parties sont lues */
+let AC=null;
+function sonPret(){try{AC=AC||new (root.AudioContext||root.webkitAudioContext)();if(AC.state==='suspended')AC.resume();const b=AC.createBuffer(1,1,22050),s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start(0)}catch(e){}}
+function ton(f,t0,d,v,type){const o=AC.createOscillator(),g=AC.createGain();o.type=type||'square';o.frequency.value=f;g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(v,t0+0.01);g.gain.setValueAtTime(v,t0+d-0.03);g.gain.exponentialRampToValueAtTime(0.0001,t0+d);o.connect(g);g.connect(AC.destination);o.start(t0);o.stop(t0+d+0.02)}
+function signalComplet(){try{sonPret();const t=AC.currentTime+0.02;[[880,0],[1175,0.17],[1568,0.34],[1568,0.62]].forEach(([f,dt],i)=>ton(f,t+dt,i===3?0.45:0.15,0.8));navigator.vibrate&&navigator.vibrate([200,80,200,80,400])}catch(e){}}
+function signalPartie(){try{sonPret();ton(660,AC.currentTime+0.02,0.09,0.35,'sine')}catch(e){}}
+function signalSimple(){try{sonPret();ton(1046,AC.currentTime+0.02,0.22,0.6,'sine')}catch(e){}}
 root.TTQR={decoder,scanner,encoder,svgQR,morceaux,anime};
 })(window);
