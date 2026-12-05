@@ -207,10 +207,10 @@ function rendre(){
   const C=classes();
   $('#classes').innerHTML=C.length?`<label class="small">Classe <select id="selClasse">${C.map(c=>`<option${c===DB.classe?' selected':''}>${esc(c||'(sans classe)')}</option>`).join('')}</select></label>`:'';
   const g6=!!(window.G6P&&G6P.estG26(Object.keys(DB.classesL).find(x=>norm(x)===norm(DB.classe))));
-  const O=[['classes','Classes'],['import','Importer'],['appel','Appel'],['tournoi','Tournoi']].concat(g6?[['g26','GAREEPS'],['atp','ATP']]:[],[['pilotage','Pilotage'],['eleves','Élèves'],['note','Note'],['export','Exporter']]);
+  const O=[['classes','Classes'],['import','Importer'],['appel','Appel'],['tournoi','Tournoi'],['or','Défis or']].concat(g6?[['g26','GAREEPS'],['atp','ATP']]:[],[['pilotage','Pilotage'],['eleves','Élèves'],['note','Note'],['export','Exporter']]);
   if((DB.vue==='g26'||DB.vue==='atp')&&!g6)DB.vue='eleves';
   $('#onglets').innerHTML=O.map(o=>`<button type="button" data-act="vue" data-v="${o[0]}" class="${DB.vue===o[0]?'ici':''}">${o[1]}</button>`).join('');
-  const V={atp:()=>window.ATPP?ATPP.vATP():'',g26:()=>window.G6P?G6P.vG26():'',note:()=>window.vNote?vNote():'',pilotage:()=>window.vPilotage?vPilotage():'',classes:vClasses,appel:vAppel,import:vImport,tournoi:vTournoi,eleves:vEleves,export:vExport,fiche:vFiche};
+  const V={or:()=>window.POP?POP.vue():'',atp:()=>window.ATPP?ATPP.vATP():'',g26:()=>window.G6P?G6P.vG26():'',note:()=>window.vNote?vNote():'',pilotage:()=>window.vPilotage?vPilotage():'',classes:vClasses,appel:vAppel,import:vImport,tournoi:vTournoi,eleves:vEleves,export:vExport,fiche:vFiche};
   $('#main').innerHTML=bandeauSauvegarde()+V[DB.vue]();
 }
 function vImport(){

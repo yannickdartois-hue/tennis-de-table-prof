@@ -50,3 +50,6 @@ Pilotage → « Poules du jour » : proposition à partir d'une séance (1er mon
 
 ## Parcours GAREEPS 2026 (12/11/2026)
 Classes → « Parcours de la classe » : Étoile 7 axes (actuel) ou GAREEPS 2026. Paliers du polygone réglables. Onglet **GAREEPS** : polygones des SCE 1 à 3, choix, meilleur degré par SRP, ateliers STOM validés, tables reçues et élèves sans table. Le QR de démarrage apporte aux téléphones les polygones et choix déjà reçus : le refaire scanner au début des SCE n°2 et n°3. Fichiers : `prof-gareeps26.js`, `donnees-g26.js` (identique dans l'appli élève).
+
+## Partenaire en Or (05/12/2026) — `eps-or.js`, `prof-or.js`
+Onglet **Défis or** : ⚙ réglages de la classe (niveaux bronze / argent / or, même partenaire, réciprocité, nombre de défis, séances où l'onglet Défis apparaît chez les élèves — part dans le QR du jour, champ `po`), ✏️ saisie sur l'iPad, 📊 synthèse de la séance et du cycle, export CSV. Reçoit les QR `t:'O'` et les fichiers `type: "or"`. Un défi noté sur les deux téléphones ne compte qu'une fois. Rappel dans la fiche élève et sous la note : aide pour le rôle de partenaire, jamais une note automatique. Démo : défis fictifs en séances 3 et 5.
