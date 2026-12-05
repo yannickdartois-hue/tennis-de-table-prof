@@ -91,6 +91,7 @@ function styles(){
   if(document.getElementById('eps-or-style'))return;
   const s=document.createElement('style');s.id='eps-or-style';
   s.textContent=`
+.or-titre{display:flex;align-items:center;gap:10px}.or-logo{flex:none;width:48px;height:48px;padding:0;border:0;background:none;border-radius:22%;overflow:hidden;cursor:pointer;display:inline-block}.or-logo img{width:100%;height:100%;display:block}
 .or-med{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 10px;color:#fff;font-weight:800;font-size:15px;white-space:nowrap}
 .or-m1{background:${COUL[0]}}.or-m2{background:${COUL[1]}}.or-m3{background:${COUL[2]};box-shadow:inset 0 0 0 2px #e8c04a}
 .or-niv{display:grid;gap:10px}

@@ -67,7 +67,7 @@ function vue(){
   const P=R(),s=seanceCour(),L=lst(),F=fusionSeance(DB.classe,s),max=O.maxDefis(P,L.length);
   const noms=L.length?L:Object.keys(F).sort();
   const tab=(id,t)=>`<button type="button" data-act="poron" data-v="${id}" class="bt mini${VUE.onglet===id?' noir':''}">${t}</button>`;
-  let h=`<h2>🥇 Partenaire en Or${DB.classe?' · '+esc(DB.classe):''}</h2>
+  let h=`<h2 class="or-titre"><span class="or-logo"><img src="img/partenaire-or.webp" alt=""></span>Partenaire en Or${DB.classe?' · '+esc(DB.classe):''}</h2>
   <div class="rangee noprint" style="align-items:center;gap:8px"><b>Séance</b>${Array.from({length:NBS},(_,i)=>`<button type="button" class="bt mini${s===i+1?' noir':''}" data-act="pors" data-v="${i+1}">${i+1}</button>`).join('')}</div>
   <div class="rangee noprint" style="margin:10px 0">${tab('saisie','✏️ Saisie')}${tab('synthese','📊 Synthèse')}${tab('reglages','⚙ Réglages et QR du jour')}</div>`;
   if(!DB.classe&&!noms.length)return h+'<p class="avert">Choisis d’abord une classe (onglet Classes).</p>';
@@ -186,7 +186,7 @@ function styles(){if(document.getElementById('por-style'))return;const s=documen
 
 /* ---------- Mode d'emploi ---------- */
 window.addEventListener('load',()=>{const A=window.EPS_AIDE;if(!A||!A.publics||A._or)return;const p=A.publics.find(x=>x.id==='prof')||A.publics[0];if(!p)return;A._or=1;
-  p.chapitres.push({t:'🥇 Partenaire en Or (défis coopératifs)',html:`<ol>
+  p.chapitres.push({t:'🥇 Partenaire en Or (défis coopératifs)',html:`<p style="text-align:center"><img src="img/partenaire-or.webp" alt="" width="96" height="96" style="border-radius:22%"></p><ol>
 <li>Onglet <b>Défis or</b> → ⚙ Réglages : coche les séances où l’onglet <b>Défis</b> apparaît chez les élèves, puis affiche le <b>QR du jour</b> (il transporte les niveaux et les règles).</li>
 <li>Pendant la séance, chaque élève note ses défis réussis (niveau + partenaire). Tu peux aussi saisir sur l’iPad (✏️ Saisie, bouton ＋).</li>
 <li>Fin de séance : les défis arrivent avec les QR et les fichiers habituels (onglet Importer). Un défi noté sur les deux téléphones ne compte qu’une fois.</li>
