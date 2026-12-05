@@ -1,0 +1,35 @@
+# Test automatique des 3 applis tennis de table (outil prof, appli élève, cycle), sans serveur.
+# Se lance à chaque mise en ligne dans l'un des 3 dépôts, ou à la main (onglet Actions → Run workflow).
+# Résultat : coche verte ou croix rouge à côté du commit ; le détail est dans l'onglet Actions.
+name: Tests tennis de table
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  circuit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: yannickdartois-hue/tennis-de-table-prof
+          path: tennis-de-table-prof
+      - uses: actions/checkout@v4
+        with:
+          repository: yannickdartois-hue/tennis-de-table-eleves
+          path: tennis-de-table-eleves
+      - uses: actions/checkout@v4
+        with:
+          repository: yannickdartois-hue/cycle-tennis-de-table
+          path: cycle-tennis-de-table
+      - uses: actions/checkout@v4
+        with:
+          repository: yannickdartois-hue/mon-EPS
+          path: mon-eps
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Installer le navigateur de test
+        run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - name: Lancer le circuit
+        run: CYCLE=cycle-tennis-de-table node tennis-de-table-prof/tests/sans-serveur.js tennis-de-table-prof/tests/circuit.js
