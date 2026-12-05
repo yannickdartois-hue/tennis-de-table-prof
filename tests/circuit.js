@@ -7,6 +7,7 @@
        python3 -m http.server 8810
    Lancer :
        node tennis-de-table-prof/tests/circuit.js
+   Sans serveur (aucun port ouvert) : node tennis-de-table-prof/tests/sans-serveur.js tennis-de-table-prof/tests/circuit.js
    Options : BASE=http://localhost:8810  CYCLE=tennis-de-table (ou cycle-tennis-de-table)
    Sortie : une ligne OK / ÉCHEC par vérification, code de sortie 1 si un échec.
    ===================================================================== */
@@ -81,7 +82,7 @@ const ok=(nom,cond,detail)=>{console.log((cond?'OK     ':'ÉCHEC  ')+nom+(detail
   /* ---------- 7. Hors ligne ---------- */
   for(const [nom,ctx,u] of [['outil prof',ipad,PROF],['appli élève',tab,ELEVE],['cycle',ipad,ECRAN]]){
     const p=await page(ctx,u);await p.evaluate(async()=>{if(navigator.serviceWorker)await navigator.serviceWorker.ready});await p.reload();await p.waitForTimeout(1500);
-    await ctx.setOffline(true);let bon=false;try{await p.reload();await p.waitForTimeout(800);bon=(await p.evaluate(()=>document.body.innerText.length))>200}catch(e){}
+    await ctx.setOffline(true);let bon=false;try{await p.reload();await p.waitForTimeout(800);bon=(await p.evaluate(()=>document.body.innerText.length))>100 /* 04/12/2026 : accueil élève allégé (≈150 caractères) */}catch(e){}
     await ctx.setOffline(false);ok('Hors ligne : '+nom,bon);await p.close();
   }
 
