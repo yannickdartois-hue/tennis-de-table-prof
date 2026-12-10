@@ -43,9 +43,10 @@ function scanner(onCode,opts){sonPret();
   async function tic(){
     if(fini)return;
     if(video.readyState>=2&&video.videoWidth){
-      const w=video.videoWidth,h=video.videoHeight,k=Math.min(1,720/Math.max(w,h));
+      let r=null;
+      if(root.EPSLecteur){const t0=await root.EPSLecteur.lire(video);if(t0)r={data:t0}}else{const w=video.videoWidth,h=video.videoHeight,k=Math.min(1,720/Math.max(w,h));
       cv.width=Math.round(w*k);cv.height=Math.round(h*k);ctx.drawImage(video,0,0,cv.width,cv.height);
-      const img=ctx.getImageData(0,0,cv.width,cv.height),r=root.jsQR(img.data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
+      const img=ctx.getImageData(0,0,cv.width,cv.height);r=root.jsQR(img.data,cv.width,cv.height,{inversionAttempts:'dontInvert'});}
       if(r&&r.data&&(r.data!==dernier||Date.now()-dernierT>4000)){
         dernier=r.data;dernierT=Date.now();
         try{
@@ -66,11 +67,13 @@ function scanner(onCode,opts){sonPret();
     }
     timer=setTimeout(tic,160);
   }
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){message('La caméra n’est pas disponible sur cet appareil.',false);return fermer}
-  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}).then(s=>{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){message(root.EPSLecteur?root.EPSLecteur.erreur({name:'Absente'}):'La caméra n’est pas disponible sur cet appareil.',false);return fermer}
+  (root.EPSLecteur?root.EPSLecteur.camera():navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})).then(s=>{
     if(fini){s.getTracks().forEach(t=>t.stop());return}
     stream=s;video.srcObject=s;video.play().catch(()=>{});tic();
-  }).catch(()=>message('Autorise l’accès à la caméra (réglages du navigateur), puis réessaie.',false));
+  }).catch(e=>message(root.EPSLecteur?root.EPSLecteur.erreur(e):'Autorise l’accès à la caméra (réglages du navigateur), puis réessaie.',false));
+  /* 11/12/2026 (eps-lecteur.js) : conseils après 6 s sans lecture, puis « Le QR ne passe pas ? » (QR du jour) après 10 s */
+  if(root.EPSLecteur&&!opts.continu){const st=root.EPSLecteur.conseils(v.querySelector('.scan-fen'),{secours:root.EPSCode&&root.EPSCode.secoursPossible&&root.EPSCode.secoursPossible()?()=>{fermer();root.EPSCode.secoursDirect()}:null});const f0=opts.onClose;opts.onClose=n=>{st();if(f0)f0(n)}}
   return fermer;
 }
 // Objet → texte de QR compressé (même format que l'appli élève)
