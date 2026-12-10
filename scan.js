@@ -54,7 +54,8 @@ function scanner(onCode,opts){sonPret();
             if(got<P.n){txt=null;signalPartie();const L=[];for(let i=1;i<=P.n;i++)L.push('QR '+i+'/'+P.n+(P.p[i]!=null?' ✓':' : en attente'));message('… '+L.join(' · ')+'. Montrez le QR qui manque.',null);msg.className='scan-msg att'}
             else{txt='';for(let i=1;i<=P.n;i++)txt+=P.p[i];delete PQ[pm[1]];multi=true}}
           if(txt!==null){
-          const res=await onCode(txt);
+          /* 10/12/2026 (eps-cours.js) : outil prof, QR déjà lu et traité aujourd'hui → 2 bips graves, message bleu, groupe suivant */if(opts.continu&&window.EPSCours&&EPSCours.dejaVu(location.pathname,txt)){EPSCours.doublon();message('= Déjà lu aujourd’hui : rien de nouveau. Groupe suivant !',null);msg.className='scan-msg dbl';timer=setTimeout(tic,160);return}
+          const res=await onCode(txt);if(opts.continu&&window.EPSCours)EPSCours.retenir(location.pathname,txt);
           n++;cpt.textContent=n+' lu'+(n>1?'s':'');
           message((multi?'✓ Tous les QR lus · ':'')+(res||'QR code lu.'),true);multi?signalComplet():signalSimple();
           if(opts.reste){const z=v.querySelector('.scan-manque');if(z)z.innerHTML=opts.reste()}

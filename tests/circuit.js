@@ -69,7 +69,7 @@ const ok=(nom,cond,detail)=>{console.log((cond?'OK     ':'ÉCHEC  ')+nom+(detail
 
   /* ---------- 6. Appli élève : code et anti-essais ---------- */
   const tab=await b.newContext({viewport:{width:1280,height:800},hasTouch:true});
-  const E=await page(tab,ELEVE);await E.evaluate(()=>localStorage.clear());await E.reload();await E.waitForTimeout(600);
+  const E=await page(tab,ELEVE);await E.evaluate(()=>{localStorage.clear();localStorage.setItem('tennis-de-table-eleves:decouverte','1')});await E.reload();   /* 10/12/2026 : découverte guidée (eps-cours.js) déjà vue */await E.waitForTimeout(600);
   const r=await E.evaluate(async()=>{ROOT.classes['1T1']={classe:'1T1',eleves:['Léa MARTIN','Hugo BERNARD'],lien:'',k:''};await nouveauGroupe('1T1','2468');const id=ACTIF;await verrouiller();
     const msg=[];for(let i=0;i<6;i++){try{await ouvrir(id,'0000')}catch(e){msg.push(e.message)}}
     let bloque='';try{await ouvrir(id,'2468')}catch(e){bloque=e.message}
