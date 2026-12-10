@@ -380,7 +380,7 @@ function lireLignes(rows,classeDefaut){
     else if(iEl>=0)n=decouperNom(r[iEl]);
     else if(hi<0)n=decouperNom(r[0]);
     if(!n||/^(total|effectif)/i.test(n))return;
-    const c=classeDefaut||(iCl>=0&&r[iCl]);if(!c)return; /* nom écrit = groupe : remplace la classe Pronote (groupes de Terminale) */
+    const c=classeDefaut||(iCl>=0&&r[iCl]);if(!c)return;if(classeDefaut&&iCl>=0&&r[iCl]&&window.EPSCours&&EPSCours.pronoteNote)EPSCours.pronoteNote(classeDefaut,n.trim(),r[iCl]); /* nom écrit = groupe : remplace la classe Pronote (groupes de Terminale) */
     (out[c]=out[c]||new Set()).add(n.trim());
   });
   return out;
@@ -447,16 +447,18 @@ const SQR={
     const v=b.dataset.sqr,i=v.lastIndexOf('|'),c=v.slice(0,i);SQR.ecrire(app,c,v.slice(i+1));document.querySelectorAll('.qr-plein,.voile').forEach(x=>{if(x.contains(b))x.remove()});rouvrir(c)},true)}
 };
 SQR.brancher('ttp',c=>qrDemarrage(c),c=>{const L=DB.classesL[c];if(!L)return;if(!L.cc){L.cc=EPSCode.nouvelleCle();sauver()}EPSCode.preparer({app:'ttp',classe:c,cle:L.cc,titre:'Tennis de table',seances:Array.from({length:9},(_,i)=>({v:String(i+1),n:'Séance '+(i+1),c:'S'+(i+1)})).map(x=>({v:x.v,n:x.n})),qr:cj=>qrDemarrage(c,cj,true)})});
-async function qrDemarrage(c,cjForce,svgSeul){
+/* 11/12/2026 : QR du cours léger par défaut (sans liste : bien plus facile à lire) ; QR d'inscription complet au choix */
+async function qrDemarrage(c,cjForce,svgSeul,complet){
   const L=DB.classesL[c],k=await clePublique();if(!L.cc){L.cc=EPSCode.nouvelleCle();sauver()}const q={a:'TTE',v:1,t:'C',c,l:L.eleves,u:L.lien||'',k,cc:L.cc,cj:cjForce||await EPSCode.cjDuJour('ttp',c,L.cc,undefined,Array.from({length:9},(_,i)=>String(i+1)))};
   if(window.G6P&&G6P.estG26(c)){q.pa='g26';q.pal=G6P.palAncien(c);q.pp=G6P.palDe(c);const h=G6P.histoire(c);if(Object.keys(h).length)q.h=h;if(DB.gristATP)q.gr=DB.gristATP;const at=window.ATPP&&ATPP.pourQR(c);if(at)q.atp=at;if(window.ATPP){q.ap=ATPP.seuils();const av=ATPP.avatarsClasse(c);if(av)q.avs=av}} // parcours GAREEPS 2026
-  const txt=await TTQR.encoder(q);
+  const txt=await TTQR.encoder(!complet&&window.EPSCours&&EPSCours.leger?EPSCours.leger(q):q);
   let svg;try{svg=TTQR.svgQR(txt)}catch(e){svg='<p class="avert">Liste trop longue pour un seul QR.</p>'}
   if(svgSeul)return svg;
   const d=document.createElement('div');d.className='qr-plein';
-  d.innerHTML=`<div><h2>Classe ${esc(c)} · tennis de table</h2>${SQR.html('ttp',c,Array.from({length:9},(_,i)=>({v:String(i+1),n:'Séance '+(i+1),c:'S'+(i+1)})))}<p>Dans l’appli élève : Groupe → « Scanner le QR de la classe »</p><div class="qrbox">${svg}</div><button class="bt noir" type="button">Fermer</button></div>`;
+  d.innerHTML=`<div><h2>Classe ${esc(c)} · tennis de table</h2>${SQR.html('ttp',c,Array.from({length:9},(_,i)=>({v:String(i+1),n:'Séance '+(i+1),c:'S'+(i+1)})))}<p>Dans l’appli élève : Groupe → « Scanner le QR de la classe »</p><div class="qrbox">${svg}</div>${window.EPSCours&&EPSCours.boutonQR?EPSCours.boutonQR(c,complet):''}<button class="bt noir" type="button">Fermer</button></div>`;
   d.querySelector('button.bt.noir').onclick=()=>d.remove();document.body.appendChild(d);
 }
+if(window.EPSCours&&EPSCours.surQR)EPSCours.surQR((c,complet)=>qrDemarrage(c,undefined,false,complet));
 /* rappel d'archivage : séances reçues pendant une année scolaire précédente (l'année commence le 15 août) */
 const anneeSco=ms=>{const d=new Date(ms);return d.getFullYear()-((d.getMonth()<7||(d.getMonth()===7&&d.getDate()<15))?1:0)};
 function rappelArchive(){if(typeof DEMO!=='undefined'&&DEMO)return '';const now=anneeSco(Date.now());let y=null;
@@ -467,7 +469,7 @@ function vClasses(){
   return `${window.EPSCours&&DB.classe?EPSCours.carteCours('Cours du jour · '+DB.classe,[['data-act="qrdem" data-v="'+esc(DB.classe)+'"','▦ QR du jour','à afficher en arrivant','bt act'],['data-act="vue" data-v="appel"','📋 Appel','absents et inaptes','bt'],['data-act="scanner"','📷 Scanner les QR','en fin de cours','bt noir']]):''}${!C.length?AVT('prof','Bienvenue ! Commence par importer la liste Pronote de ta classe.'):''}${rappelArchive()}<h2>Classes</h2>
   <section class="carte"><h3>Importer une liste Pronote</h3>
     <p class="small muted">Pronote : liste des élèves de la classe → Exporter (xlsx, xls ou csv). Si le fichier a une colonne « Classe », plusieurs classes peuvent être importées d’un coup. Tu peux aussi coller la liste (un élève par ligne, « NOM Prénom »).</p>
-    <div class="grille2"><div><label class="ch" for="cl-nom">Classe ou groupe (rempli : remplace la classe Pronote du fichier, ex. groupe de Terminale)</label><input id="cl-nom" type="text" placeholder="1G3"></div>
+    <div class="grille2"><div><label class="ch" for="cl-nom">Nom du groupe (Terminale, ex. Term13h) — vide en Seconde : chaque élève garde aussi sa classe Pronote du fichier</label><input id="cl-nom" type="text" placeholder="1G3"></div>
     <div><label class="ch">Fichier</label><label class="bt noir" for="cl-fic">Choisir le fichier Pronote</label><input id="cl-fic" type="file" accept=".xlsx,.xls,.csv,.ods,.txt" hidden multiple></div></div>
     <label class="ch" for="cl-txt">Ou coller la liste</label><textarea id="cl-txt" rows="4" placeholder="DUPONT Marie&#10;MARTIN Léo"></textarea>
     <div class="rangee" style="margin-top:8px"><button class="bt mini" type="button" data-act="clcoller">Importer la liste collée</button></div></section>
@@ -477,7 +479,7 @@ function vClasses(){
     <input type="url" data-cl="${esc(c)}" class="cl-lien" value="${esc(L.lien)}" placeholder="https://nuage03.apps.education.fr/s/…">
     ${window.G6P?G6P.reglage(c):''}
     <div class="rangee" style="margin-top:10px"><button class="bt orange" type="button" data-act="qrdem" data-v="${esc(c)}">QR de démarrage</button>
-      <details><summary class="small">Voir la liste</summary><ol class="small">${L.eleves.map(n=>`<li>${esc(n)}</li>`).join('')}</ol></details>
+      ${window.EPSCours&&EPSCours.pronoteResume?EPSCours.pronoteResume(c):''}<details><summary class="small">Voir la liste</summary><ol class="small">${L.eleves.map(n=>`<li>${esc(n)}${window.EPSCours&&EPSCours.pronoteTag?EPSCours.pronoteTag(c,n):''}</li>`).join('')}</ol></details>
       <button class="bt mini danger" type="button" data-act="clsuppr" data-v="${esc(c)}">Retirer la classe</button></div>
     <p class="small muted">Le QR contient la liste et le lien : si tu les modifies, les groupes rescannent le nouveau QR (Groupe → Changer de classe).</p></section>`}).join(''):'<p class="muted">Aucune classe pour l’instant.</p>'}
 <section class="carte"><h3>🔑 Un groupe a oublié son code</h3><ol class="small"><li>Le groupe touche « Code oublié ? ». <b>Si un QR s’affiche</b> : scanne-le avec <b>Scanner</b> de cet outil, le code s’affiche en grand ; dis-le au groupe. Rien n’est perdu.</li><li><b>Sinon</b> (carnet pas encore protégé) : le groupe supprime son carnet, en crée un nouveau, et tu lui donnes le <b>QR de reprise</b> de chaque élève (Élèves → fiche).</li></ol><p class="small muted">Un groupe est protégé dès qu’il a scanné le QR de la classe (version de novembre 2026) puis ouvert son carnet avec son code : <b>fais rescanner le QR de la classe au prochain cours</b>. Garde ta sauvegarde : la clé qui lit les codes est dedans.</p></section>
@@ -782,7 +784,7 @@ async function telechargerSecours(id){
 }
 
 /* ---------- Export CSV ---------- */
-function csv(lignes){return '﻿'+lignes.map(l=>l.map(v=>{v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n')}
+function csv(lignes){lignes=window.EPSCours&&EPSCours.colPronote?EPSCours.colPronote(lignes):lignes;return '﻿'+lignes.map(l=>l.map(v=>{v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n')}
 const dec=x=>x==null?'':String(x).replace('.',',');
 function telecharger(nom,texte,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([texte],{type:type||'text/csv;charset=utf-8'}));a.download=nom;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 function exporter(type){
