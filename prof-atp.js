@@ -71,7 +71,7 @@ async function envoyerRefus(c){
     if(r.ok){rec.forEach(x=>{if(x.nb)E[x.k]=x.nb;else delete E[x.k]});sauver()}}catch(e){}
 }
 /* ---------- Calcul du classement ---------- */
-// Renvoie {depart:{nom:pts}, jour:{nom:{pts,v,d,ref}}, total, rangD, rangT} pour la séance s
+// Renvoie {depart:{nom:pts}, jour:{nom:{pts,v,d,ref}}, total, rangD, rangT, depart0 (1re séance : personne n'avait de point)} pour la séance s
 // Absents et dispensés du jour (onglet Appel, ou QR de démarrage reçu par une tablette borne)
 const ABS=['absent','abj','disp'];
 function absents(c,s){
@@ -108,7 +108,7 @@ function classement(c,s){
   if(!rangG)rangG=G26.rangsG(L,depart,absents(c,s),[]);
   const total={};Object.keys(Object.assign({},depart,P)).forEach(n=>total[n]=(depart[n]||0)+((jour[n]||{}).pts||0));
   const noms=L.length?L:Object.keys(total);
-  return {depart,jour,total,rangD:G26.rangs(noms,depart),rangT:G26.rangs(noms,total),rangG,abs:absents(c,s),hors,doub,gain,noms};
+  return {depart,jour,total,rangD:G26.rangs(noms,depart),rangT:G26.rangs(noms,total),depart0:G26.sansPoint(depart),rangG,abs:absents(c,s),hors,doub,gain,noms};
 }
 // Points de départ et absents de la séance s, celle que le QR de la classe ouvre (les matchs déjà joués ce jour-là n'y sont pas)
 function pourQR(c,s){
@@ -118,11 +118,12 @@ function pourQR(c,s){
 
 /* ---------- Onglet ATP ---------- */
 let AUTO=null,GRAND=false;
+const sansRg=(K,n)=>K.depart0&&!K.total[n]; // 1re séance : pas de rang tant que l'élève n'a pas marqué
 function tableau(c,s,K,grand){
   const ord=K.noms.slice().sort((x,y)=>K.rangT[x]-K.rangT[y]);
-  const fl=n=>{const d=K.rangD[n]-K.rangT[n];return d>0?`<span style="color:var(--vert)">▲${d}</span>`:d<0?`<span style="color:var(--alerte)">▼${-d}</span>`:'='};
+  const fl=n=>{const d=K.rangD[n]-K.rangT[n];return K.depart0?'':d>0?`<span style="color:var(--vert)">▲${d}</span>`:d<0?`<span style="color:var(--alerte)">▼${-d}</span>`:'='};
   return `<div class="tablewrap"><table class="cl${grand?' atpg':''}"><thead><tr><th>Rang</th><th>Joueur</th><th>Départ</th><th>Aujourd’hui</th><th>Total</th><th>V-D</th><th></th><th>Palier</th>${grand?'':'<th>Refus</th>'}</tr></thead><tbody>
-  ${ord.map(n=>{const j=K.jour[n]||{pts:0,v:0,d:0,ref:0};return `<tr><td><b>${K.rangT[n]}</b></td><td>${esc(grand?G26.court(n):n)}</td><td>${(K.depart[n]||0).toLocaleString('fr')}</td><td>${j.pts?'+'+j.pts.toLocaleString('fr'):'—'}</td><td><b>${(K.total[n]||0).toLocaleString('fr')}</b></td><td>${j.v}-${j.d}</td><td>${fl(n)}</td><td>${(p=>p.ic+' '+p.n)(palier(K.total[n]||0))}</td>
+  ${ord.map(n=>{const j=K.jour[n]||{pts:0,v:0,d:0,ref:0};return `<tr><td><b>${sansRg(K,n)?'–':K.rangT[n]}</b></td><td>${esc(grand?G26.court(n):n)}</td><td>${(K.depart[n]||0).toLocaleString('fr')}</td><td>${j.pts?'+'+j.pts.toLocaleString('fr'):'—'}</td><td><b>${(K.total[n]||0).toLocaleString('fr')}</b></td><td>${j.v}-${j.d}</td><td>${fl(n)}</td><td>${(p=>p.ic+' '+p.n)(palier(K.total[n]||0))}</td>
   ${grand?'':`<td style="white-space:nowrap"><button class="bt mini" type="button" data-act="atpref" data-n="${esc(n)}" data-v="1" title="Match refusé : ${A.refus} points">−2</button>${j.ref?` <button class="bt mini" type="button" data-act="atpref" data-n="${esc(n)}" data-v="-1" title="Annuler un refus">↶ ${j.ref}</button>`:''}</td>`}</tr>`}).join('')}</tbody></table></div>`;
 }
 /* ---------- Matchs de la séance : voir, corriger, supprimer (25/12/2026) ---------- */
@@ -217,13 +218,14 @@ function peindreGrand(){
   const fxAvant=(document.getElementById('ar-fx')||{}).innerHTML||'';
   const ms=valides(c).filter(m=>m.seance===s&&!K.doub.includes(m.id)).sort((a,b)=>b.ts-a.ts);
   // nouveaux matchs depuis le dernier affichage → effets
-  if(VUS===null){VUS=new Set(ms.map(m=>m.id));AVANT=Object.assign({},K.rangT)}
+  const rangsVus=()=>Object.fromEntries(K.noms.map(n=>[n,sansRg(K,n)?K.noms.length+1:K.rangT[n]]));
+  if(VUS===null){VUS=new Set(ms.map(m=>m.id));AVANT=rangsVus()}
   else ms.slice().reverse().forEach(m=>{if(!VUS.has(m.id)){VUS.add(m.id);FILE.push(m)}});
   const ord=K.noms.slice().sort((x,y)=>K.rangT[x]-K.rangT[y]),nb=ord.length,lg=ord.map(n=>court(n).length).sort((a,b)=>a-b);
   const E=mise(nb,Math.max(8,Math.min(13,lg[Math.floor(nb*.85)]||8))),serre=E.t==='serre';
-  const ligne=n=>{const r=K.rangT[n],P=palier(K.total[n]||0),d=K.rangD[n]-r,nouv=(AVANT[n]||r)-r>0;
-    const mv=r===1?'👑':d>0?'<b class="up">▲'+d+'</b>':d<0?'<b class="dn">▼'+(-d)+'</b>':'=',extra=CB[n]>=2?`<span class="cb">COMBO×${CB[n]}</span>`:nouv?'<span class="new">NEW!</span>':'';
-    return `<div class="ar-row${r===1?' r1':''}"><span class="rk">${ordinal(r)}</span><span class="ar-av">${avDe(c,n,64)}</span>`+(serre
+  const ligne=n=>{const r=K.rangT[n],P=palier(K.total[n]||0),un=r===1&&!sansRg(K,n),d=K.depart0?0:K.rangD[n]-r,nouv=(K.total[n]||0)>0&&(AVANT[n]||r)-r>0;
+    const mv=un?'👑':d>0?'<b class="up">▲'+d+'</b>':d<0?'<b class="dn">▼'+(-d)+'</b>':'=',extra=CB[n]>=2?`<span class="cb">COMBO×${CB[n]}</span>`:nouv?'<span class="new">NEW!</span>':'';
+    return `<div class="ar-row${un?' r1':''}"><span class="rk">${sansRg(K,n)?'–':ordinal(r)}</span><span class="ar-av">${avDe(c,n,64)}</span>`+(serre
       ?`<span class="nm"><b class="no">${esc(court(n))}</b><span class="l2">${P.ic} ${mv} ${extra}</span></span><span class="pt">${fr(K.total[n])}</span>`
       :`<span class="nm"><b class="no">${esc(court(n))}</b>${extra}</span><span class="tier ${P.k}">${P.ic} ${P.n}</span>${E.t==='grand'?`<span class="xp"><i style="width:${P.xp}%"></i></span>`:''}<span class="pt">${fr(K.total[n])}</span><span class="mv">${mv}</span>`)+'</div>'};
   const entete=`<div class="ar-row h"><span>RANG</span><span></span><span>JOUEUR</span>${serre?'':'<span>PALIER</span>'+(E.t==='grand'?'<span>XP</span>':'')}<span class="pt">PTS</span>${serre?'':'<span></span>'}</div>`;
@@ -237,7 +239,7 @@ function peindreGrand(){
   z.querySelectorAll('.ar-row:not(.h) .nm').forEach(q=>{const no=q.querySelector('.no'),x=q.querySelector(':scope>.cb,:scope>.new');if(x&&q.scrollWidth>q.clientWidth)x.remove();
     const k=q.clientWidth/no.scrollWidth;if(k<1)no.style.fontSize=(k*.98).toFixed(3)+'em'});
   placerCam(E);document.getElementById('ar-fx').innerHTML=fxAvant;
-  AVANT=Object.assign({},K.rangT);
+  AVANT=rangsVus();
   if(!EN_COURS)jouer();
 }
 let TRZ=null;addEventListener('resize',()=>{if(!GRAND)return;clearTimeout(TRZ);TRZ=setTimeout(peindreGrand,150)});
@@ -432,7 +434,7 @@ function ficheATP(k){
   const F=classement(c,999),n=F.noms.find(moi),KS={};let V=0,D=0;
   const lignes=T.map(m=>{const K=KS[m.seance]||(KS[m.seance]=classement(c,m.seance)),[w,l]=gagne(m),g=moi(w),cpt=K.gain[m.id]!=null;if(cpt){if(g)V++;else D++}
     return `<tr><td>${m.seance}</td><td>${g?'<b>bat</b> '+esc(l):'perd contre '+esc(w)}${cpt?'':' <small class="muted">('+(K.doub.includes(m.id)?'saisi deux fois':'3e match ou plus')+' : non compté)</small>'}</td><td>${scoreM(m)}</td><td>${cpt?'+'+fr(g?K.gain[m.id]:A.perdu):'0'}</td></tr>`}).join('');
-  return `<section class="carte"><h3>Tournoi ATP</h3><p style="margin-top:0">${n?`<b>${F.rangT[n]}${F.rangT[n]===1?'er':'e'}</b> sur ${F.noms.length} · <b>${fr(F.total[n])}</b> points · `:''}${V} victoire${V>1?'s':''}, ${D} défaite${D>1?'s':''}${ref?` · ${ref} refus`:''}${arb?` · ${arb} match${arb>1?'s':''} arbitré${arb>1?'s':''}`:''}</p>
+  return `<section class="carte"><h3>Tournoi ATP</h3><p style="margin-top:0">${n&&!sansRg(F,n)?`<b>${F.rangT[n]}${F.rangT[n]===1?'er':'e'}</b> sur ${F.noms.length} · <b>${fr(F.total[n])}</b> points · `:''}${V} victoire${V>1?'s':''}, ${D} défaite${D>1?'s':''}${ref?` · ${ref} refus`:''}${arb?` · ${arb} match${arb>1?'s':''} arbitré${arb>1?'s':''}`:''}</p>
   ${lignes?`<div class="tablewrap"><table class="cl"><thead><tr><th>Séance</th><th>Match</th><th>Score</th><th>Points</th></tr></thead><tbody>${lignes}</tbody></table></div>`:''}</section>`;
 }
 if(window.G6P){const f0=G6P.ficheG26;G6P.ficheG26=k=>f0(k)+ficheATP(k)}

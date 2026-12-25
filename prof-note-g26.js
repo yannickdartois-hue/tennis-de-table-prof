@@ -124,7 +124,7 @@ function vNoteG(){
       <li><b>SRP /${dW(W.srp)}</b> : moyenne des degrés des 2 meilleurs matchs complets (degré 4 = tous les points).</li>
       <li><b>Polygone niveau /${dW(W.pn)}</b> : part des points gagnés avec un bonus à la dernière SCE ; tous les points dès ${PLEIN} %. Un élève qui gagne peu de points n’est pas pénalisé : c’est la manière qui compte.</li>
       <li><b>Polygone progression /${dW(W.pp)}</b> : part des points gagnés avec les priorités choisies après la 1re SCE (les 4 bonus si rien n’est choisi), comparée à la dernière SCE ; ${dW(W.pp/4)} par tranche de ${TRANCHE} % en plus, tous les points dès ${PLEIN} %. Exemple : de 36 % à 57 % = 2 tranches, soit ${dW(W.pp/2)}.</li>
-      <li><b>ATP /${dW(W.atp)}</b> : de ${dW(W.atp)} (1er) à ${dW(W.atp/2)} (dernier) selon le classement final, 0 sans aucun match. Le classement mesure le niveau, pas les progrès : garde-lui peu de poids.</li>
+      <li><b>ATP /${dW(W.atp)}</b> : de ${dW(W.atp)} (1er) à ${dW(W.atp/2)} (dernier) selon le classement final, 0 sans aucun match ; à points égaux, même rang et même note. Le classement mesure le niveau, pas les progrès : garde-lui peu de poids.</li>
       <li>Tu peux remplacer l’AFL1 calculée par ta propre note (case AFL1).</li></ul>
     <p class="small avert">Barème provisoire : à valider en équipe (et avec Arnaud s’il en a fixé un).</p>
   </details>

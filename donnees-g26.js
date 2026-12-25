@@ -157,8 +157,11 @@ G26.courts=L=>{const m={},cnt={};L.forEach(n=>{const c=G26.court(n);cnt[c]=(cnt[
   Object.values(par).filter(g=>g.length>1).forEach(g=>{for(let k=4;k<=20;k++){const t=g.map(n=>{const w=String(n).trim().split(/\s+/),nom=w.find(x=>x.length>1&&x===x.toUpperCase())||w[w.length-1];return G26.court(n).replace(/ .\.$/,' '+nom.slice(0,k).toUpperCase()+'.')});
     if(new Set(t).size===g.length){g.forEach((n,i)=>m[n]=t[i]);break}}});
   return m};
-// Classement ATP : points cumulés (objet nom → points), égalité départagée par l'ordre de la liste
-G26.rangs=(L,pts)=>{const o=L.map((n,i)=>({n,i,p:+((pts||{})[n]||0)})).sort((a,b)=>b.p-a.p||a.i-b.i),r={};o.forEach((x,k)=>r[x.n]=k+1);return r};
+// Classement ATP : points cumulés (objet nom → points). Rang = 1 + nombre d'élèves qui ont plus de points : à points égaux, même rang
+// (25/12/2026 ; avant, l'ordre alphabétique départageait à l'écran et dans la note, mais pas dans le calcul des gains).
+G26.rangs=(L,pts)=>{const P=L.map(n=>+((pts||{})[n]||0)),r={};L.forEach((n,i)=>r[n]=1+P.filter(x=>x>P[i]).length);return r};
+// Personne n'a encore de point (1re séance) : tout le monde est à égalité, aucun rang à afficher
+G26.sansPoint=pts=>!Object.values(pts||{}).some(v=>+v);
 // Rangs servant au calcul des points ATP (règle des absents, décidée le 13/11/2026) :
 // - les absents et dispensés du jour ne comptent pas dans l'écart (sauf s'ils ont joué quand même) ;
 // - à points égaux, rang égal (1re séance : tout le monde à 0, écart 0, et non l'ordre alphabétique).

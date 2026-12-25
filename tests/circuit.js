@@ -113,6 +113,18 @@ const ok=(nom,cond,detail)=>{console.log((cond?'OK     ':'ÉCHEC  ')+nom+(detail
     recevoirClasse(await TTQR.decoder(j));await new Promise(r=>setTimeout(r,200));S.seance=9;rendre();return {atp:S.cfg.atp,h:S.cfg.h}},[inscr,jour]);
   const egal=(a,b)=>JSON.stringify(Object.entries(a).sort())===JSON.stringify(Object.entries(b).sort());
   ok('Téléphone : classement de départ de la séance du QR',recu.atp&&recu.atp.s===9&&egal(recu.atp.p,dep.p));ok('Téléphone : polygones et priorités',JSON.stringify(Object.keys(dep.h).sort().map(n=>[dep.h[n].s,dep.h[n].p,dep.h[n].ch]))===JSON.stringify(Object.keys(dep.h).sort().map(n=>[recu.h[n].s,recu.h[n].p,recu.h[n].ch])));
+  // à points égaux : même rang (tableau du prof, liste du téléphone) et même note ATP ; le gain annoncé est celui des rangs écrits ; 1re séance : aucun rang
+  const rgp=await G.evaluate(()=>{const c='1G1',v0=DB.vue,s0=DB.seance;DB.vue='atp';DB.seance=9;rendre();const K=ATPP.classement(c,9),L=K.noms,v=n=>K.total[n]||0;
+    const lus=Object.fromEntries([...document.querySelector('#main table.cl').querySelectorAll('tbody tr')].map(r=>[r.cells[1].innerText.trim(),+r.cells[0].innerText])),N={};L.forEach(n=>N[n]=ATPP.comptes(c).some(m=>m.a===n||m.b===n)?G6N.afl1(c,cleEleve(c,n),n,K).atp:null);
+    let eg=0,mal=0,notes=0;L.forEach(n=>{if(lus[n]!==1+L.filter(x=>v(x)>v(n)).length)mal++;L.forEach(x=>{if(x<n&&v(x)===v(n)){eg++;if(N[x]!=null&&N[n]!=null&&N[x]!==N[n])notes++}})});DB.vue=v0;DB.seance=s0;rendre();return {eg,mal,notes}});
+  const rgt=await T.evaluate(()=>{S.tab='atp';rendre();const opt=()=>[...document.querySelector('#atp-a').options].slice(1),L=S.cfg.eleves,p=n=>+(S.cfg.atp.p[n]||0),rg={};let mal=0,faux=0;
+    opt().forEach(o=>{rg[o.value]=+(o.textContent.match(/^(\d+)\. /)||[])[1];if(rg[o.value]!==1+L.filter(x=>p(x)>p(o.value)).length)mal++});
+    const met=(s,x)=>{const e=document.querySelector(s);e.value=x;e.dispatchEvent(new Event('change',{bubbles:true}))};
+    for(let i=0;i<32;i++){const a=L[i],b=L[(i*7+3)%32];if(a===b)continue;met('#atp-b','');met('#atp-a',a);met('#atp-b',b);const g=[...document.querySelector('#atp-gain').innerText.matchAll(/gagne : \+([\d,]+)/g)].map(x=>+x[1].replace(',','.'));if(g[0]!==G26.atpGain(rg[a],rg[b])||g[1]!==G26.atpGain(rg[b],rg[a]))faux++}
+    met('#atp-a','');met('#atp-b','');const av=S.cfg.atp;S.cfg.atp={s:9,p:{}};rendre();const vide=opt().every(o=>!/\d/.test(o.textContent));S.cfg.atp=av;rendre();return {mal,faux,vide}});
+  await T.waitForTimeout(450);await T.evaluate(()=>fermer()); // fenêtre « nouveaux avatars débloqués » ouverte par l'onglet ATP
+  ok('ATP : à points égaux, même rang et même note',rgp.eg>0&&!rgp.mal&&!rgp.notes&&!rgt.mal,rgp.eg+' paires à égalité ; '+(rgp.mal+rgt.mal)+' rang faux, '+rgp.notes+' note différente');
+  ok('ATP : le gain annoncé suit les rangs affichés ; aucun rang en 1re séance',!rgt.faux&&rgt.vide,rgt.faux+' écart');
   // polygone recompté ici balle par balle : bonus sur les points gagnés, « Rapide » sur les points gagnés à son service (le service change toutes les 2 balles)
   const poly=await G.evaluate(()=>{const H=G6P.histoire('1G1'),att={},prof={};Object.values(DB.sce).filter(t=>t.classe==='1G1').forEach(t=>t.joueurs.forEach((n,p)=>{const v={R:0,A:0,K:0,T:0};let pts=0,ps=0;
     t.m.forEach((m,mi)=>{const c=G26.rot[mi][0]===p?'a':G26.rot[mi][1]===p?'b':'';for(let i=0;c&&i<12;i++){if(m.b[2*i]!==c)continue;pts++;if('aabb'[i%4]===c)ps++;if(m.b[2*i+1] in v)v[m.b[2*i+1]]++}});

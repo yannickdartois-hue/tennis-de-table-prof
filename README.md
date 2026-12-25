@@ -54,6 +54,7 @@ Classes → « Parcours de la classe » : Étoile 7 axes (actuel) ou GAREEPS 202
 ## Tournoi ATP — `prof-atp.js` (mis à jour le 25/12/2026)
 - Matchs : `DB.atp[id]`. Décisions du professeur, gardées quand le même match revient (QR, fichier, Grist) : `x` supprimé, `cor` + `o` corrigé (saisie d'origine), `ok` validé, `gx` supprimé aussi dans Grist (classe « (supprimé) … »).
 - Même match saisi sur deux téléphones : `G26.atpDoublons` (saisies qui se chevauchent, même vainqueur, score proche) ; compté une fois.
+- Rangs : `G26.rangs` = 1 + nombre d'élèves qui ont plus de points ; à points égaux, même rang à l'écran, dans le calcul des gains (`G26.rangsG`, sans les absents du jour) et dans la note ATP. 1re séance : pas de rang tant que l'élève n'a pas marqué (`G26.sansPoint`).
 - QR de démarrage : classement de départ et absents de la séance que CE QR ouvre (`ATPP.pourQR(classe, séance)`), codés par `G26.versQR`. L'ancien format (noms en clair) n'est plus émis.
 - Borne : mise en page calculée (`mise`) selon l'écran et l'effectif ; la caméra a sa propre bande. Tablette sans classe : onglet Classes → « Mode borne », puis QR d'inscription.
 
