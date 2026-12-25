@@ -31,7 +31,8 @@ const G26={
   ],
   // Paliers du polygone (total sur les 2 matchs de la SCE) : 0-1 / 2-3 / 4-5 / 6 et +. Réglables par le prof (QR de classe).
   paliers:[2,4,6],  // ancien réglage (nombre de bonus), gardé pour les téléphones pas encore à jour
-  // Polygone en PROPORTION (décision du 13/11/2026) : part des points gagnés obtenus avec chaque bonus, en %.
+  // Polygone en PROPORTION (décision du 13/11/2026) : part des points gagnés obtenus avec chaque bonus, en %
+  // (Rapide : part des points gagnés sur son service, décision du 25/12/2026, voir G26.pct).
   // Ainsi un élève qui gagne peu de points n'a pas des branches courtes par principe.
   palP:[10,20,30],
   // Score parlant d'un match de SRP : degré 1 < 20 ≤ degré 2 < 60 ≤ degré 3 < 80 ≤ degré 4
@@ -185,6 +186,7 @@ G26.atpDoublons=L=>{const r={},vus={};
    correspondent plus ; deQR renvoie alors {liste:false} et l'appli demande le QR d'inscription.
    at = [séance, points (2 caractères par élève), numéros des absents]
    hi = SCE et priorités en bits (petits nombres = peu de bits : 3 SCE de 32 élèves tiennent dans environ 250 caractères)
+   hs = points gagnés sur son service à chaque SCE, en bits, pour les élèves présents dans hi (à part, pour que la v1.80 lise encore hi)
    va = avatars (1 caractère par élève, QR d'inscription seulement, pour une borne sur une autre tablette). */
 const B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const ecrireBits=()=>{const B=[],n=(v,l)=>{for(let i=l-1;i>=0;i--)B.push(v>>i&1)};return {n,rice(v,k){for(let i=v>>k;i>0;i--)B.push(1);B.push(0);n(v&(1<<k)-1,k)},
@@ -200,13 +202,16 @@ G26.versQR=(L,d)=>{const parNom=o=>{const r={};Object.entries(o||{}).forEach(([n
   const H=parNom(d.h),N=[...new Set(L.flatMap(n=>Object.keys((H(n)||{}).s||{})))].sort();
   if(N.length){const w=ecrireBits();w.n(N.length,2); // bonus R, A, K, T puis points gagnés sans bonus
     N.forEach(k=>{w.n(+k,2);L.forEach(n=>{const h=H(n),v=h&&h.s&&h.s[k];w.n(v?1:0,1);if(!v)return;const b=v.reduce((a,x)=>a+x,0);v.forEach(x=>w.rice(x,1));w.rice(Math.max(0,(h.p&&h.p[k]!=null?h.p[k]:b)-b),2)})});
-    L.forEach(n=>w.n(Math.max(0,PRIO.indexOf(((H(n)||{}).ch||[]).join('').slice(0,3))),6));q.hi=w.txt()}
+    L.forEach(n=>w.n(Math.max(0,PRIO.indexOf(((H(n)||{}).ch||[]).join('').slice(0,3))),6));q.hi=w.txt();
+    const x=ecrireBits();let su=0; // 0 = inconnu, sinon 1 + points gagnés sur son service sans Rapide
+    N.forEach(k=>L.forEach(n=>{const h=H(n),v=h&&h.s&&h.s[k];if(!v)return;const ps=h.sv&&h.sv[k];if(ps!=null)su=1;x.rice(ps!=null?Math.max(0,ps-v[0])+1:0,1)}));if(su)q.hs=x.txt()}
   if(d.av&&d.ids)q.va=L.map(n=>{const i=d.ids.indexOf(d.av[n]);return i<0?'.':i.toString(36)}).join('');
   return q};
 G26.deQR=(L,q,ids)=>{if(!q||!q.ln)return null;if(q.ln[0]!==L.length||q.ln[1]!==G26.empreinte(L))return {liste:false};
   const r={liste:true};
   if(q.at){const [s,t,ab]=q.at,p={};if(t)L.forEach((n,i)=>{const v=(parseInt(t.slice(i*2,i*2+2),36)-72)/2;if(v)p[n]=v});r.atp={s:+s,p};if(ab&&ab.length)r.atp.ab=ab.map(i=>L[i]).filter(Boolean)}
-  if(q.hi){const w=lireBits(q.hi),O=L.map(()=>({s:{},p:{}}));for(let j=w.n(2);j>0;j--){const k=w.n(2);O.forEach(o=>{if(!w.n(1))return;const v=[0,0,0,0].map(()=>w.rice(1));o.s[k]=v;o.p[k]=v.reduce((a,x)=>a+x,0)+w.rice(2)})}
+  if(q.hi){const w=lireBits(q.hi),x=q.hs?lireBits(q.hs):null,O=L.map(()=>({s:{},p:{}})),K=[];for(let j=w.n(2);j>0;j--){const k=w.n(2);K.push(k);O.forEach(o=>{if(!w.n(1))return;const v=[0,0,0,0].map(()=>w.rice(1));o.s[k]=v;o.p[k]=v.reduce((a,x)=>a+x,0)+w.rice(2)})}
+    if(x)K.forEach(k=>O.forEach(o=>{if(!o.s[k])return;const n=x.rice(1);if(n)(o.sv=o.sv||{})[k]=o.s[k][0]+n-1}));
     r.h={};O.forEach((o,i)=>{const c=PRIO[w.n(6)]||'';if(c)o.ch=[...c];if(Object.keys(o.s).length)r.h[L[i]]=o})}
   if(q.va&&ids){r.av={};L.forEach((n,i)=>{const c=q.va[i];if(c&&c!=='.'&&ids[parseInt(c,36)])r.av[n]=ids[parseInt(c,36)]})}
   return r};
@@ -214,7 +219,12 @@ G26.brK=Object.fromEntries(G26.br.map(b=>[b.k,b]));
 // Score parlant d'un match de SRP et son degré
 G26.degre=s=>s>=G26.degres[2]?4:s>=G26.degres[1]?3:s>=G26.degres[0]?2:1;
 // Niveau du polygone (0 à 4) pour un nombre de bonus
-// % de chaque bonus parmi les points gagnés (v = [R,A,K,T] en nombre, pts = points gagnés)
-G26.pct=(v,pts)=>v.map(x=>pts>0?Math.round(100*x/pts):0);
+// % de chaque bonus (v = [R,A,K,T] en nombre) parmi les points gagnés (pts).
+// 25/12/2026 : Rapide n'est possible que sur son service ; il est donc rapporté aux points gagnés SUR SON SERVICE (ps).
+// Avant, sa branche sortait deux fois trop courte et envoyait vers ce thème des élèves qui n'en avaient pas besoin.
+// ps inconnu (QR d'un outil prof pas à jour) : ancien calcul, sur tous les points gagnés.
+G26.pct=(v,pts,ps)=>v.map((x,i)=>{const d=i===0&&ps!=null?ps:pts;return d>0?Math.min(100,Math.round(100*x/d)):0});
+// Qui sert à la balle i (0 à 11) : 2 services chacun
+G26.serveur=(premier,i)=>Math.floor(i/2)%2===0?premier:(premier==='a'?'b':'a');
 G26.niveau=(n,pal)=>{const p=pal||G26.paliers;return n>=p[2]?4:n>=p[1]?3:n>=p[0]?2:n>0?1:0};
 if(typeof module!=='undefined')module.exports=G26;

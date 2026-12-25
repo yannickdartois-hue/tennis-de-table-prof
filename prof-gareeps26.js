@@ -17,12 +17,13 @@ const classeL=()=>Object.keys(DB.classesL).find(x=>norm(x)===norm(DB.classe));
 const palDe=c=>{const L=DB.classesL[c];return L&&Array.isArray(L.pp)&&L.pp.length===3?L.pp:G26.palP};
 const palAncien=c=>{const L=DB.classesL[c];return L&&Array.isArray(L.pal)&&L.pal.length===3?L.pal:G26.paliers};
 function scoreM(b){let a=0,c=0;for(let i=0;i<b.length;i+=2){if(b[i]==='a')a++;else if(b[i]==='b')c++}return {a,b:c}}
-// Totaux d'un joueur (index p) dans une table : bonus R/A/K/T + victoires
-function totaux(t,p){const v={R:0,A:0,K:0,T:0};let vic=0,pts=0;
+// Totaux d'un joueur (index p) dans une table : bonus R/A/K/T + victoires ; ps = points gagnés sur son service (null si on ne sait pas qui servait)
+function totaux(t,p){const v={R:0,A:0,K:0,T:0};let vic=0,pts=0,ps=0;
   t.m.forEach((m,mi)=>{const [ia,ib]=G26.rot[mi],c=ia===p?'a':ib===p?'b':null;if(!c)return;
-    for(let i=0;i<m.b.length;i+=2)if(m.b[i]===c){pts++;if(m.b[i+1]!=='-')v[m.b[i+1]]=(v[m.b[i+1]]||0)+1}
+    if(m.b.length&&!m.srv)ps=null;
+    for(let i=0;i<m.b.length;i+=2)if(m.b[i]===c){pts++;if(ps!=null&&G26.serveur(m.srv,i/2)===c)ps++;if(m.b[i+1]!=='-')v[m.b[i+1]]=(v[m.b[i+1]]||0)+1}
     const s=scoreM(m.b),w=s.a>s.b?'a':s.b>s.a?'b':m.dec;if(m.b.length>=24&&w===c)vic++});
-  const n=KS.map(k=>v[k]||0);return {v:n,vic,pts,pc:G26.pct(n,pts)};
+  const n=KS.map(k=>v[k]||0);return {v:n,vic,pts,ps,pc:G26.pct(n,pts,ps)};
 }
 function scoreSRP(x){const d=G26.srp.find(s=>s.k===x.k);const b=x.b||'',w=(b.match(/[xp]/g)||[]).length,bo=(b.match(/x/g)||[]).length,sc=w+bo*d.x;return {sc,deg:G26.degre(sc),fini:b.length>=G26.balles}}
 
@@ -52,7 +53,7 @@ function tablesClasse(c){return Object.values(DB.sce||{}).filter(t=>norm(t.class
 function histoire(c){
   const H={};
   tablesClasse(c).sort((a,b)=>a.sce-b.sce||a.seance-b.seance).forEach(t=>t.joueurs.forEach((j,p)=>{
-    const h=H[j]||(H[j]={s:{},p:{}});const x=totaux(t,p);h.s[t.sce]=x.v;h.p[t.sce]=x.pts;const ch=t.bil&&t.bil[p];if(ch&&ch.length)h.ch=ch}));
+    const h=H[j]||(H[j]={s:{},p:{},sv:{}});const x=totaux(t,p);h.s[t.sce]=x.v;h.p[t.sce]=x.pts;if(x.ps!=null)h.sv[t.sce]=x.ps;else delete h.sv[t.sce];const ch=t.bil&&t.bil[p];if(ch&&ch.length)h.ch=ch}));
   return H;
 }
 
@@ -61,7 +62,7 @@ function reglage(c){
   const L=DB.classesL[c],g=L.pa==='g26',p=palDe(c);
   return `<div class="g6reg"><label class="ch" for="pa-${esc(c)}">Parcours de la classe</label>
   <select id="pa-${esc(c)}" data-pa="${esc(c)}"><option value=""${g?'':' selected'}>Étoile 7 axes (actuel)</option><option value="g26"${g?' selected':''}>GAREEPS 2026 (SCE / SRP / STOM)</option></select>
-  ${g?`<p class="small" style="margin:6px 0 0">Paliers du polygone (<b>% des points gagnés</b> avec ce bonus, sur les 2 matchs de SCE) : anneau 2 à partir de <input type="number" min="1" max="98" value="${p[0]}" data-pal="${esc(c)}" data-i="0" class="g6pal">, anneau 3 à partir de <input type="number" min="2" max="99" value="${p[1]}" data-pal="${esc(c)}" data-i="1" class="g6pal">, anneau 4 à partir de <input type="number" min="3" max="100" value="${p[2]}" data-pal="${esc(c)}" data-i="2" class="g6pal"> %</p>
+  ${g?`<p class="small" style="margin:6px 0 0">Paliers du polygone (<b>% des points gagnés</b> avec ce bonus, sur les 2 matchs de SCE ; ⚡ Rapide : % des points gagnés à son service) : anneau 2 à partir de <input type="number" min="1" max="98" value="${p[0]}" data-pal="${esc(c)}" data-i="0" class="g6pal">, anneau 3 à partir de <input type="number" min="2" max="99" value="${p[1]}" data-pal="${esc(c)}" data-i="1" class="g6pal">, anneau 4 à partir de <input type="number" min="3" max="100" value="${p[2]}" data-pal="${esc(c)}" data-i="2" class="g6pal"> %</p>
   <p class="small muted" style="margin:4px 0 0">Au début des SCE n°2 et n°3, refais scanner le <b>QR de démarrage</b> : il apporte aux téléphones les polygones et les choix déjà reçus (${Object.keys(histoire(c)).length} élève(s) à ce jour).</p>`:''}</div>`;
 }
 
@@ -79,12 +80,12 @@ function vG26(){
   const ligne=j=>{const h=H[j]||Object.entries(H).find(([x])=>norm(x)===norm(j))?.[1]||{s:{}},k=cleEleve(c,j),o=R[k]||{srp:{},stom:{}};
     const nst=Object.values(o.stom),n1=nst.filter(x=>x>=1).length,n2=nst.filter(x=>x>=2).length;
     return `<tr><td><button type="button" class="lien" data-act="fiche" data-k="${esc(k)}">${esc(j)}</button></td>
-    ${[1,2,3].map(n=>h.s[n]?(pts=>G26.pct(h.s[n],pts).map((pc,i)=>cellule(pc,h.s[n][i],pal)).join(''))(h.p&&h.p[n]!=null?h.p[n]:h.s[n].reduce((a,x)=>a+x,0)):'<td colspan="4" class="muted" style="text-align:center">—</td>').join('')}
+    ${[1,2,3].map(n=>h.s[n]?(pts=>G26.pct(h.s[n],pts,h.sv&&h.sv[n]).map((pc,i)=>cellule(pc,h.s[n][i],pal)).join(''))(h.p&&h.p[n]!=null?h.p[n]:h.s[n].reduce((a,x)=>a+x,0)):'<td colspan="4" class="muted" style="text-align:center">—</td>').join('')}
     <td>${(h.ch||[]).map(x=>G26.brK[x].ic).join(' ')||'—'}</td>
     ${KS.map(x=>{const z=o.srp[x];return `<td style="text-align:center">${z?'D'+z.best+' <small class="muted">('+z.n+')</small>':'—'}</td>`}).join('')}
     <td style="text-align:center">${n1?n1+' <small class="muted">dont '+n2+' niv. 2</small>':'—'}</td></tr>`};
   return `<h2>GAREEPS 2026 · ${esc(c)}</h2>
-  <section class="carte"><p class="small" style="margin-top:0">Polygone : part des points gagnés avec chaque bonus (⚡ rapide, 📐 architecte, 💥 KO, 🎯 tactique) sur les 2 matchs de chaque SCE, en %. Le nombre de bonus s’affiche au survol. Couleur = anneau atteint (paliers ${pal.join(' / ')} %). SRP : meilleur degré (nombre de matchs complets). STOM : ateliers validés sur 12.</p>
+  <section class="carte"><p class="small" style="margin-top:0">Polygone : part des points gagnés avec chaque bonus (⚡ rapide, 📐 architecte, 💥 KO, 🎯 tactique) sur les 2 matchs de chaque SCE, en %. ⚡ Rapide n’est possible que sur son service : il est rapporté aux points gagnés sur son service. Le nombre de bonus s’affiche au survol. Couleur = anneau atteint (paliers ${pal.join(' / ')} %). SRP : meilleur degré (nombre de matchs complets). STOM : ateliers validés sur 12.</p>
   ${sansTable.filter(([n,L])=>L.length).map(([n,L])=>`<p class="avert small">SCE n°${n} : pas de table reçue pour ${L.map(esc).join(', ')}.</p>`).join('')}
   <div class="tablewrap"><table class="cl"><thead><tr><th rowspan="2">Élève</th>${[1,2,3].map(n=>`<th colspan="4">SCE ${n}</th>`).join('')}<th rowspan="2">Choix</th><th colspan="4">SRP</th><th rowspan="2">STOM</th></tr>
   <tr>${[1,2,3].map(()=>G26.br.map(b=>`<th title="${esc(b.n)}">${b.ic}</th>`).join('')).join('')}${G26.br.map(b=>`<th>${b.ic} ${G26.brK[b.k].srp}</th>`).join('')}</tr></thead>
@@ -104,7 +105,7 @@ function polySVG(series,pal){
   g+=G26.br.map((b,i)=>`<text x="${lab[i][0]}" y="${lab[i][1]}" text-anchor="${lab[i][2]}" font-size="13" font-weight="700" fill="${b.col}">${b.ic} ${esc(b.n)}</text>`).join('');
   return `<svg viewBox="-60 0 420 290" style="width:100%;max-width:400px;display:block;margin:auto" role="img" aria-label="Polygone des bonus">${g}</svg>
   <p class="small" style="text-align:center;margin:2px 0">${series.map(s=>`<span style="color:${s.c};font-weight:700">■ ${esc(s.l)}</span>`).join(' &nbsp; ')}</p>
-  <p class="small muted" style="text-align:center;margin:0">Part des points gagnés avec chaque bonus. Anneaux : moins de ${pal[0]} % · ${pal[0]}-${pal[1]-1} % · ${pal[1]}-${pal[2]-1} % · ${pal[2]} % et +</p>`;
+  <p class="small muted" style="text-align:center;margin:0">Part des points gagnés avec chaque bonus (⚡ : des points gagnés à son service). Anneaux : ${['moins de '+pal[0]+' %',pal[0]+'-'+(pal[1]-1)+' %',pal[1]+'-'+(pal[2]-1)+' %',pal[2]+' % et +'].map(x=>`<span style="white-space:nowrap">${x}</span>`).join(' · ')}</p>`;
 }
 /* ---------- Bilan détaillé des SCE d'un élève ---------- */
 const liste_=v=>Array.isArray(v)?v:v&&typeof v==='object'?Object.values(v).flat():[];
@@ -114,7 +115,9 @@ function bilanSCE(c,nom){
   const parSce={};T.forEach(x=>parSce[x.t.sce]=x); // la dernière table reçue pour chaque SCE
   const L=Object.values(parSce);
   const series=L.map(({t,p})=>({l:'SCE '+t.sce,v:totaux(t,p).pc,c:COLS[(t.sce-1)%3]}));
-  let h=`<section class="carte"><h3>GAREEPS 2026 : polygone</h3>${polySVG(series,pal)}</section>`;
+  // ce que compte la note « polygone progression »
+  const R=L.length>1&&window.G6N?G6N.afl1(c,cleEleve(c,nom),nom,null).prio:null;
+  let h=`<section class="carte"><h3>GAREEPS 2026 : polygone</h3>${polySVG(series,pal)}${R?`<p class="small" style="text-align:center;margin:8px 0 0">Points gagnés avec ${R.choix?'ses priorités ('+R.B.map(i=>G26.br[i].ic).join(' ')+')':'un bonus (aucune priorité choisie)'} : <b>${R.av} %</b> à la SCE ${R.n1}, <b>${R.ap} %</b> à la SCE ${R.n2}</p>`:''}</section>`;
   L.forEach(({t,p})=>{const x=totaux(t,p);
     const M=t.m.map((m,mi)=>{const [ia,ib]=G26.rot[mi],c2=ia===p?'a':ib===p?'b':null;if(!c2)return null;
       const adv=t.joueurs[c2==='a'?ib:ia];
@@ -129,7 +132,7 @@ function bilanSCE(c,nom){
       <td class="small">${m.fo.length?'Mes points forts : '+m.fo.map(esc).join(', '):''}${m.fa.length?'Ses points faibles : '+m.fa.map(esc).join(', '):''}${!m.fo.length&&!m.fa.length?'—':''}</td><td class="small">${m.pj?esc(m.pj):'—'}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="tablewrap"><table class="cl"><thead><tr><th></th>${G26.br.map(b=>`<th style="color:${b.col}">${b.ic} ${esc(b.n)}</th>`).join('')}<th>Points gagnés</th><th>Victoires</th></tr></thead><tbody>
-    <tr><td>Bonus</td>${x.v.map((v,i)=>`<td style="text-align:center">${v} <small class="muted">(${x.pc[i]} %)</small></td>`).join('')}<td style="text-align:center">${x.pts}</td><td style="text-align:center">${x.vic} / 2</td></tr></tbody></table></div>
+    <tr><td>Bonus</td>${x.v.map((v,i)=>`<td style="text-align:center">${v} <small class="muted">(${x.pc[i]} %)</small></td>`).join('')}<td style="text-align:center">${x.pts}${x.ps!=null?` <small class="muted">(${x.ps} à son service)</small>`:''}</td><td style="text-align:center">${x.vic} / 2</td></tr></tbody></table></div>
     <p class="small" style="margin:6px 0 0"><b>Vu par son observateur :</b> ${vu.filter(o=>o.L.length).map(o=>`${esc(o.qui)} a relevé ${o.L.map(esc).join(', ')}`).join(' · ')||'<span class="muted">rien de noté</span>'}</p>
     <p class="small" style="margin:4px 0 0"><b>Priorités choisies après cette SCE :</b> ${ch.length?ch.map((k,i)=>`${i+1}. ${G26.brK[k].ic} ${esc(G26.brK[k].n)}`).join(' · '):'<span class="muted">non choisies</span>'}</p></section>`});
   return h;

@@ -104,7 +104,7 @@ const ok=(nom,cond,detail)=>{console.log((cond?'OK     ':'ÉCHEC  ')+nom+(detail
   await G.evaluate(async()=>{const L=Array.from({length:32},(_,i)=>'NOM'+(i>25?'Z':'')+String.fromCharCode(65+i%26)+' '+['Léa','Tom','Marie-Charlotte','Max'][i%4]);await importerListe([],L.join('\n'),'1G1');
     const c=DB.classesL['1G1'];c.pa='g26';c.pp=[15,25,40];const E=c.eleves;DB.atp={};let g=5;const r=n=>{g=(g*16807)%2147483647;return g%n};
     for(let s=1;s<=8;s++)for(let i=0;i<24;i++){const a=E[r(32)],b=E[r(32)];if(a!==b)DB.atp['x'+s+'-'+i]={id:'x'+s+'-'+i,classe:'1G1',seance:s,a,b,sa:11,sb:r(10),ts:s*1000+i,src:'qr'}}
-    [[1,1],[2,4],[3,8]].forEach(([n,s])=>{for(let t=0;t<8;t++){const J=E.slice(t*4,t*4+4),bal=()=>Array.from({length:12},()=>'ab'[r(2)]+'RAKT----'[r(8)]).join('');G6P.depuisFichier({classe:'1G1',seance:s,sce:n,table:String(t+1),joueurs:J,exportedAt:new Date().toISOString(),matchs:G26.rot.map(()=>({srv:'a',b:bal()})),obs:{},bilans:{0:['R','A'],1:['T'],2:['K','T','R']}})}});sauver();rendre()});
+    [[1,1],[2,4],[3,8]].forEach(([n,s])=>{for(let t=0;t<8;t++){const J=E.slice(t*4,t*4+4),bal=()=>Array.from({length:12},(_,i)=>{const w='ab'[r(2)];return w+(w==='aabb'[i%4]?'RRAKT---':'AKTAKT--')[r(8)]}).join('');G6P.depuisFichier({classe:'1G1',seance:s,sce:n,table:String(t+1),joueurs:J,exportedAt:new Date().toISOString(),matchs:G26.rot.map(()=>({srv:'a',b:bal()})),obs:{},bilans:{0:['R','A'],1:['T'],2:['K','T','R']}})}});sauver();rendre()});
   const qr=(s,complet)=>G.evaluate(async([s,complet])=>{EPSCode.choisirSeance('ttp','1G1',String(s));let t='';const e0=TTQR.encoder;TTQR.encoder=async x=>t=await e0(x);try{await qrDemarrage('1G1',undefined,true,complet)}finally{TTQR.encoder=e0}return t},[s,complet]);
   const inscr=await qr(9,true),jour=await qr(9,false),dep=await G.evaluate(()=>{const K=ATPP.classement('1G1',9),h=G6P.histoire('1G1');return {p:Object.fromEntries(Object.entries(K.depart).filter(x=>x[1])),h}});
   ok('QR du cours lisible en séance 9 (moins de 850 caractères)',jour.length<850,jour.length+' ; inscription '+inscr.length);
@@ -113,6 +113,20 @@ const ok=(nom,cond,detail)=>{console.log((cond?'OK     ':'ÉCHEC  ')+nom+(detail
     recevoirClasse(await TTQR.decoder(j));await new Promise(r=>setTimeout(r,200));S.seance=9;rendre();return {atp:S.cfg.atp,h:S.cfg.h}},[inscr,jour]);
   const egal=(a,b)=>JSON.stringify(Object.entries(a).sort())===JSON.stringify(Object.entries(b).sort());
   ok('Téléphone : classement de départ de la séance du QR',recu.atp&&recu.atp.s===9&&egal(recu.atp.p,dep.p));ok('Téléphone : polygones et priorités',JSON.stringify(Object.keys(dep.h).sort().map(n=>[dep.h[n].s,dep.h[n].p,dep.h[n].ch]))===JSON.stringify(Object.keys(dep.h).sort().map(n=>[recu.h[n].s,recu.h[n].p,recu.h[n].ch])));
+  // polygone recompté ici balle par balle : bonus sur les points gagnés, « Rapide » sur les points gagnés à son service (le service change toutes les 2 balles)
+  const poly=await G.evaluate(()=>{const H=G6P.histoire('1G1'),att={},prof={};Object.values(DB.sce).filter(t=>t.classe==='1G1').forEach(t=>t.joueurs.forEach((n,p)=>{const v={R:0,A:0,K:0,T:0};let pts=0,ps=0;
+    t.m.forEach((m,mi)=>{const c=G26.rot[mi][0]===p?'a':G26.rot[mi][1]===p?'b':'';for(let i=0;c&&i<12;i++){if(m.b[2*i]!==c)continue;pts++;if('aabb'[i%4]===c)ps++;if(m.b[2*i+1] in v)v[m.b[2*i+1]]++}});
+    att[n+'|'+t.sce]=['R','A','K','T'].map(k=>{const d=k==='R'?ps:pts;return d?Math.round(100*v[k]/d):0}).join('/');prof[n+'|'+t.sce]=G26.pct(H[n].s[t.sce],H[n].p[t.sce],H[n].sv[t.sce]).join('/')}));return {att,prof}});
+  const telp=await T.evaluate(()=>{const o={};Object.entries(S.cfg.h).forEach(([n,h])=>Object.keys(h.s).forEach(k=>o[n+'|'+k]=G26.pct(h.s[k],h.p[k],(h.sv||{})[k]).join('/')));return o});
+  const cles=Object.keys(poly.att),ecart=o=>cles.filter(k=>o[k]!==poly.att[k]).length;
+  ok('Polygone : « Rapide » compté sur les points gagnés à son service',cles.length===96&&!ecart(poly.prof),ecart(poly.prof)+' écart sur '+cles.length);ok('Téléphone : même polygone que l’outil prof',!ecart(telp),ecart(telp)+' écart');
+  // note « polygone progression » recomptée ici : part des points gagnés avec les priorités choisies après la SCE 1, de la SCE 1 à la SCE 3
+  const pg=await G.evaluate(()=>{const R={},part=(L,ch)=>L.length?Math.round(100*L.filter(x=>ch.includes(x)).length/L.length):0;
+    Object.values(DB.sce).filter(t=>t.classe==='1G1'&&t.sce!==2).forEach(t=>t.joueurs.forEach((n,p)=>{const o=R[n]||(R[n]={}),L=o[t.sce]=[];if(t.sce===1)o.ch=((t.bil||{})[p]||[]).join('')||'RAKT';
+      t.m.forEach((m,mi)=>{const c=G26.rot[mi][0]===p?'a':G26.rot[mi][1]===p?'b':'';for(let i=0;c&&i<12;i++)if(m.b[2*i]===c)L.push(m.b[2*i+1])})}));
+    const N=Object.keys(R),v=N.map(n=>{const o=R[n],a=part(o[1],o.ch),b=part(o[3],o.ch);return b>=75?2:Math.min(4,Math.max(0,Math.floor((b-a)/10)))/2}),lu=N.map(n=>G6N.afl1('1G1',cleEleve('1G1',n),n,null).prog);
+    return {n:N.length,ecart:v.filter((x,i)=>x!==lu[i]).length,notes:[0,.5,1,1.5,2].map(x=>v.filter(y=>y===x).length).join('/')}});
+  ok('Note « progression » : +0,5 par tranche de 10 % sur ses priorités',pg.n===32&&!pg.ecart,pg.ecart+' écart sur '+pg.n+' (0 / 0,5 / 1 / 1,5 / 2 : '+pg.notes+')');
   const env=await T.evaluate(()=>{S.tab='envoi';rendre();return document.querySelector('#main').innerText});ok('Envoyer : pas d’« axes de travail » en GAREEPS 2026',!/axes de travail|rien de coché/.test(env));
   const stom=async(k,at,v)=>{await T.evaluate(([k,at])=>{S.tab='stom';S.g6s={};S.g6s[elv().id]={k,at};rendre()},[k,at]);await T.click('[data-g6=ess][data-i="0"]');await T.keyboard.type(v,{delay:40});await T.evaluate(()=>document.activeElement.blur());await T.waitForTimeout(150);
     const lu=()=>T.evaluate(([k,at])=>S.d[elv().id][9].g26.stom.find(y=>y.k===k&&y.at===at).ok,[k,at]),a=await lu();await T.click('[data-act=g6nv][data-v="2"]');await T.waitForTimeout(120);return a+'/'+await lu()};
