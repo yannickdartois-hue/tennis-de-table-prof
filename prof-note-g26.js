@@ -27,7 +27,7 @@ function reperes(c,k,nom){
     t.m.forEach((m,mi)=>{const [ia,ib]=G26.rot[mi],cote=ia===p?'a':ib===p?'b':null;if(cote&&m.av&&m.av[cote]&&m.av[cote].pj)pj++})});
   srpEleve(k).forEach(x=>{if(x.tm)pj++});
   recsClasse().forEach(r=>{if(r.g26)(r.g26.srp||[]).forEach(x=>{if(memeNom(x.obs,nom)&&scoreSRP(x).fini)obs++})});
-  Object.values(DB.atp||{}).forEach(m=>{if(norm(m.classe)===norm(c)&&memeNom(m.arb,nom))arb++});
+  (window.ATPP?ATPP.comptes(c):[]).forEach(m=>{if(memeNom(m.arb,nom))arb++}); // ni supprimés, ni saisis deux fois
   Object.values(DB.rec).forEach(r=>{if(r.k===k&&r.disp)disp++});
   return {pj,obs,arb,mq,disp};
 }
@@ -57,7 +57,7 @@ function afl1(c,k,nom,K){
   if(!W.pn&&!W.pp)poly=0;
   // ATP /2 : de 2 (1er) à 1 (dernier) si au moins un match joué, 0 sinon
   let atp=null,rang=null;
-  if(K){const joue=Object.values(DB.atp||{}).some(m=>norm(m.classe)===norm(c)&&(memeNom(m.a,nom)||memeNom(m.b,nom)));
+  if(K){const joue=ATPP.comptes(c).some(m=>memeNom(m.a,nom)||memeNom(m.b,nom));
     const n=K.noms.length;rang=K.rangT[K.noms.find(x=>memeNom(x,nom))];
     atp=joue&&rang?q4(W.atp*(n>1?.5+.5*(n-rang)/(n-1):1)):0}
   if(!W.atp)atp=0;

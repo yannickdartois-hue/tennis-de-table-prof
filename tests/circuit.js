@@ -10,6 +10,7 @@
    Sans serveur (aucun port ouvert) : node tennis-de-table-prof/tests/sans-serveur.js tennis-de-table-prof/tests/circuit.js
    Options : BASE=http://localhost:8810  CYCLE=tennis-de-table (ou cycle-tennis-de-table)
    Sortie : une ligne OK / ÉCHEC par vérification, code de sortie 1 si un échec.
+   25/12/2026 : parcours GAREEPS 2026 et tournoi ATP (partie 9).
    ===================================================================== */
 'use strict';
 const { chromium } = require('playwright');
@@ -96,6 +97,36 @@ const ok=(nom,cond,detail)=>{console.log((cond?'OK     ':'ÉCHEC  ')+nom+(detail
   let petit=0;for(const t of ['Appel','Tournoi','Élèves','Note']){await Pd.evaluate(t=>[...document.querySelectorAll('nav button')].find(b=>b.textContent.includes(t)).click(),t);await Pd.waitForTimeout(200);
     petit+=await Pd.evaluate(()=>[...document.querySelectorAll('main button, main select')].filter(e=>{const R=e.getBoundingClientRect();return R.width&&R.height<43.5}).length)}
   ok('Cibles tactiles ≥ 44 px (outil prof)',petit===0,petit+' trop petites');
+
+  /* ---------- 9. Parcours GAREEPS 2026 et tournoi ATP (25/12/2026), 32 élèves ---------- */
+  const gp=await b.newContext({viewport:{width:1180,height:820},hasTouch:true}),G=await page(gp,PROF);
+  ok('Tablette neuve : « Mode borne » dans Classes',await G.$('[data-act=atpborne]')!=null);
+  await G.evaluate(async()=>{const L=Array.from({length:32},(_,i)=>'NOM'+(i>25?'Z':'')+String.fromCharCode(65+i%26)+' '+['Léa','Tom','Marie-Charlotte','Max'][i%4]);await importerListe([],L.join('\n'),'1G1');
+    const c=DB.classesL['1G1'];c.pa='g26';c.pp=[15,25,40];const E=c.eleves;DB.atp={};let g=5;const r=n=>{g=(g*16807)%2147483647;return g%n};
+    for(let s=1;s<=8;s++)for(let i=0;i<24;i++){const a=E[r(32)],b=E[r(32)];if(a!==b)DB.atp['x'+s+'-'+i]={id:'x'+s+'-'+i,classe:'1G1',seance:s,a,b,sa:11,sb:r(10),ts:s*1000+i,src:'qr'}}
+    [[1,1],[2,4],[3,8]].forEach(([n,s])=>{for(let t=0;t<8;t++){const J=E.slice(t*4,t*4+4),bal=()=>Array.from({length:12},()=>'ab'[r(2)]+'RAKT----'[r(8)]).join('');G6P.depuisFichier({classe:'1G1',seance:s,sce:n,table:String(t+1),joueurs:J,exportedAt:new Date().toISOString(),matchs:G26.rot.map(()=>({srv:'a',b:bal()})),obs:{},bilans:{0:['R','A'],1:['T'],2:['K','T','R']}})}});sauver();rendre()});
+  const qr=(s,complet)=>G.evaluate(async([s,complet])=>{EPSCode.choisirSeance('ttp','1G1',String(s));let t='';const e0=TTQR.encoder;TTQR.encoder=async x=>t=await e0(x);try{await qrDemarrage('1G1',undefined,true,complet)}finally{TTQR.encoder=e0}return t},[s,complet]);
+  const inscr=await qr(9,true),jour=await qr(9,false),dep=await G.evaluate(()=>{const K=ATPP.classement('1G1',9),h=G6P.histoire('1G1');return {p:Object.fromEntries(Object.entries(K.depart).filter(x=>x[1])),h}});
+  ok('QR du cours lisible en séance 9 (moins de 850 caractères)',jour.length<850,jour.length+' ; inscription '+inscr.length);
+  const gt=await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),T=await page(gt,ELEVE);
+  const recu=await T.evaluate(async([i,j])=>{localStorage.setItem('tennis-de-table-eleves:decouverte','1');const oi=await TTQR.decoder(i);recevoirClasse(oi);await new Promise(r=>setTimeout(r,400));fermer();await nouveauGroupe('1G1','2468');S.eleves=S.cfg.eleves.slice(0,2).map(nom=>({id:uid(),nom}));
+    recevoirClasse(await TTQR.decoder(j));await new Promise(r=>setTimeout(r,200));S.seance=9;rendre();return {atp:S.cfg.atp,h:S.cfg.h}},[inscr,jour]);
+  const egal=(a,b)=>JSON.stringify(Object.entries(a).sort())===JSON.stringify(Object.entries(b).sort());
+  ok('Téléphone : classement de départ de la séance du QR',recu.atp&&recu.atp.s===9&&egal(recu.atp.p,dep.p));ok('Téléphone : polygones et priorités',JSON.stringify(Object.keys(dep.h).sort().map(n=>[dep.h[n].s,dep.h[n].p,dep.h[n].ch]))===JSON.stringify(Object.keys(dep.h).sort().map(n=>[recu.h[n].s,recu.h[n].p,recu.h[n].ch])));
+  const env=await T.evaluate(()=>{S.tab='envoi';rendre();return document.querySelector('#main').innerText});ok('Envoyer : pas d’« axes de travail » en GAREEPS 2026',!/axes de travail|rien de coché/.test(env));
+  const stom=async(k,at,v)=>{await T.evaluate(([k,at])=>{S.tab='stom';S.g6s={};S.g6s[elv().id]={k,at};rendre()},[k,at]);await T.click('[data-g6=ess][data-i="0"]');await T.keyboard.type(v,{delay:40});await T.evaluate(()=>document.activeElement.blur());await T.waitForTimeout(150);
+    const lu=()=>T.evaluate(([k,at])=>S.d[elv().id][9].g26.stom.find(y=>y.k===k&&y.at===at).ok,[k,at]),a=await lu();await T.click('[data-act=g6nv][data-v="2"]');await T.waitForTimeout(120);return a+'/'+await lu()};
+  const s1=await stom('T',3,'12'),s2=await stom('R',1,'13');ok('STOM : 12 raté au « moins de 8 » ; niveau 2 pas validé par le niveau 1',s1==='0/0'&&s2==='1/1',s1+' ; '+s2);
+  const pend=await G.evaluate(()=>{const E=DB.classesL['1G1'].eleves,av=JSON.stringify(ATPP.pourQR('1G1',9)),t=Math.round(Date.now()/1000),id=d=>((t-d)*1000).toString(36)+'abcd';
+    const m=(d,sb,x)=>ATPP.depuisQR({c:'1G1',s:9,m:[[id(d)+x,E[0],E[1],'',11,sb,t,'','']]});m(240,7,'');const un=ATPP.classement('1G1',9).total[E[0]];m(236,8,'');const deux=ATPP.classement('1G1',9).total[E[0]];
+    DB.atp[id(240)].x=1;m(240,7,'');return {fixe:av===JSON.stringify(ATPP.pourQR('1G1',9)),double:un===deux,garde:DB.atp[id(240)].x===1}});
+  ok('QR rescanné en plein tournoi : même classement de départ',pend.fixe);ok('Match saisi sur deux téléphones : compté une fois',pend.double);ok('Match supprimé : le reste quand il revient',pend.garde);
+  await G.evaluate(()=>{DB.vue='atp';DB.seance=9;sauver();rendre()});await G.click('#main [data-act=atpborne]');await G.waitForTimeout(700);
+  const bo=await G.evaluate(()=>{const c=document.getElementById('borne-cam').getBoundingClientRect(),t=document.querySelector('.ar-tb').getBoundingClientRect();let n=0,mal=0;document.querySelectorAll('.ar-row:not(.h)').forEach(r=>{n++;const b=r.getBoundingClientRect(),q=r.querySelector('.nm').getBoundingClientRect(),o=r.querySelector('.no').getBoundingClientRect();
+    if(o.right>q.right+1||b.bottom>t.bottom+1||(b.left<c.right-1&&b.right>c.left+1&&b.bottom>c.top+1&&b.top<c.bottom-1))mal++});return n+' lignes, '+mal+' coupées ou cachées'});ok('Borne iPad, 32 élèves : tout est visible',bo==='32 lignes, 0 coupées ou cachées',bo);
+  await G.click('#atp-plein [data-act=atpgrand]');const cle=await G.evaluate(()=>DB.classesL['1G1'].cc);await G.evaluate(()=>{importerListe([],'ZIDANI Nora','1G1')});await G.waitForSelector('button[data-v="ajout"]');await G.click('button[data-v="ajout"]');await G.waitForTimeout(300);
+  ok('Élève ajouté : parcours, paliers et clé de la classe gardés',await G.evaluate(k=>{const c=DB.classesL['1G1'];return c.eleves.length===33&&c.pa==='g26'&&c.pp.join()==='15,25,40'&&c.cc===k},cle));
+  const j2=await qr(9,false);ok('Liste changée : le téléphone demande le QR d’inscription',await T.evaluate(async t=>{recevoirClasse(await TTQR.decoder(t));return !!S.cfg.lc&&S.cfg.pa==='g26'},j2));
 
   ok('Aucune erreur JavaScript',!erreurs.length,erreurs.slice(0,3).join(' · '));
   await b.close();

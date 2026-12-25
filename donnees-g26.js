@@ -151,7 +151,11 @@ G26.court=n=>{const w=String(n||'').trim().split(/\s+/).filter(Boolean);if(w.len
   const pre=w.filter(x=>!nom.includes(x));return pre.join(' ')+' '+nom[0][0].toUpperCase()+'.'};
 // Noms courts uniques dans une classe (« Léa M. », sinon « Léa MA. »)
 G26.courts=L=>{const m={},cnt={};L.forEach(n=>{const c=G26.court(n);cnt[c]=(cnt[c]||0)+1});
-  L.forEach(n=>{let c=G26.court(n);if(cnt[c]>1){const w=String(n).trim().split(/\s+/),nom=w.find(x=>x.length>1&&x===x.toUpperCase())||w[w.length-1];c=c.replace(/ .\.$/,' '+nom.slice(0,3).toUpperCase()+'.')}m[n]=c});return m};
+  L.forEach(n=>{let c=G26.court(n);if(cnt[c]>1){const w=String(n).trim().split(/\s+/),nom=w.find(x=>x.length>1&&x===x.toUpperCase())||w[w.length-1];c=c.replace(/ .\.$/,' '+nom.slice(0,3).toUpperCase()+'.')}m[n]=c});
+  const par={};L.forEach(n=>(par[m[n]]=par[m[n]]||[]).push(n)); // 25/12/2026 : Léa MARTIN et Léa MARCHAND → « Léa MART. » et « Léa MARC. »
+  Object.values(par).filter(g=>g.length>1).forEach(g=>{for(let k=4;k<=20;k++){const t=g.map(n=>{const w=String(n).trim().split(/\s+/),nom=w.find(x=>x.length>1&&x===x.toUpperCase())||w[w.length-1];return G26.court(n).replace(/ .\.$/,' '+nom.slice(0,k).toUpperCase()+'.')});
+    if(new Set(t).size===g.length){g.forEach((n,i)=>m[n]=t[i]);break}}});
+  return m};
 // Classement ATP : points cumulés (objet nom → points), égalité départagée par l'ordre de la liste
 G26.rangs=(L,pts)=>{const o=L.map((n,i)=>({n,i,p:+((pts||{})[n]||0)})).sort((a,b)=>b.p-a.p||a.i-b.i),r={};o.forEach((x,k)=>r[x.n]=k+1);return r};
 // Rangs servant au calcul des points ATP (règle des absents, décidée le 13/11/2026) :
@@ -161,6 +165,51 @@ G26.nrm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLower
 G26.rangsG=(L,pts,abs,joue)=>{const A=new Set((abs||[]).map(G26.nrm)),J=new Set((joue||[]).map(G26.nrm)),P=pts||{},r={};
   const ici=L.filter(n=>!A.has(G26.nrm(n))||J.has(G26.nrm(n)));
   ici.forEach(n=>{const p=+(P[n]||0);r[n]=1+ici.filter(x=>+(P[x]||0)>p).length});return r};
+/* ---------- 25/12/2026 : même match saisi sur deux téléphones ----------
+   L'heure de début d'un match est dans son identifiant (créé au premier point), l'heure de fin dans ts.
+   On ne joue pas deux matchs à la fois : mêmes joueurs ET saisies qui se chevauchent d'au moins 45 s = même match,
+   de même qu'un score identique retapé en moins de 45 s dans les 10 minutes. La première saisie validée compte, l'autre non.
+   Même vainqueur et score proche (2 points) exigés ; sinon {sur:0} : les deux comptent, le prof est prévenu.
+   Heure de début inconnue (anciens matchs, démo) ou match validé par le prof (ok) : jamais de doublon. Renvoie {id du doublon : {de:id gardé, sur:1|0}}. */
+G26.atpDebut=m=>{const i=String(m.id||''),t=/^[0-9a-z]{9,12}$/.test(i)?parseInt(i.slice(0,8),36)/1000:0;return t&&m.ts&&m.ts-t>-60&&m.ts-t<3*3600?Math.min(t,m.ts):null};
+G26.atpDuree=m=>{const d=G26.atpDebut(m);return d==null?null:Math.max(0,Math.round(m.ts-d))};
+G26.atpDoublons=L=>{const r={},vus={};
+  L.slice().sort((x,y)=>(x.ts||0)-(y.ts||0)||(String(x.id)<String(y.id)?-1:1)).forEach(m=>{const d=G26.atpDebut(m);if(d==null)return;
+    const a=G26.nrm(m.a),b=G26.nrm(m.b),k=[a,b].sort().join('|'),w=m.sa>m.sb?a:b,p=Math.min(m.sa,m.sb),P=vus[k]||(vus[k]=[]);
+    const x=P.find(y=>Math.min(y.f,m.ts)-Math.max(y.d,d)>=45||(y.w===w&&y.p===p&&m.ts-d<45&&m.ts-y.f<600)),sur=x&&x.w===w&&Math.abs(x.p-p)<=2?1:0;
+    if(x&&!m.ok)r[m.id]={de:x.id,sur};if(!sur||m.ok)P.push({id:m.id,d,f:m.ts,w,p})});
+  return r};
+/* ---------- 25/12/2026 : QR du cours vraiment léger ----------
+   Points ATP, absents, polygones, priorités et avatars voyagent par NUMÉRO d'élève dans la liste de la classe, plus par nom.
+   ln = [effectif, empreinte de la liste] : si la liste du téléphone est différente (élève ajouté), les numéros ne
+   correspondent plus ; deQR renvoie alors {liste:false} et l'appli demande le QR d'inscription.
+   at = [séance, points (2 caractères par élève), numéros des absents]
+   hi = SCE et priorités en bits (petits nombres = peu de bits : 3 SCE de 32 élèves tiennent dans environ 250 caractères)
+   va = avatars (1 caractère par élève, QR d'inscription seulement, pour une borne sur une autre tablette). */
+const B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const ecrireBits=()=>{const B=[],n=(v,l)=>{for(let i=l-1;i>=0;i--)B.push(v>>i&1)};return {n,rice(v,k){for(let i=v>>k;i>0;i--)B.push(1);B.push(0);n(v&(1<<k)-1,k)},
+  txt(){let s='';for(let i=0;i<B.length;i+=6){let v=0;for(let j=0;j<6;j++)v=v*2+(B[i+j]||0);s+=B64[v]}return s}}};
+const lireBits=t=>{let p=0;const bit=()=>{const c=B64.indexOf(t.charAt(Math.floor(p/6)));return (Math.max(0,c)>>(5-p++%6))&1},n=l=>{let v=0;while(l-->0)v=v*2+bit();return v};return {n,rice(k){let q=0;while(bit()&&q<99)q++;return (q<<k)+n(k)}}};
+// les 41 choix possibles de 0 à 3 priorités dans l'ordre : '', 'R', …, 'TKA'
+const PRIO=['',...'RAKT'].concat([...'RAKT'].flatMap(a=>[...'RAKT'].filter(b=>b!==a).map(b=>a+b)),[...'RAKT'].flatMap(a=>[...'RAKT'].filter(b=>b!==a).flatMap(b=>[...'RAKT'].filter(c=>c!==a&&c!==b).map(c=>a+b+c))));
+G26.empreinte=L=>{let h=2166136261;const t=L.map(G26.nrm).join('|');for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)};
+G26.versQR=(L,d)=>{const parNom=o=>{const r={};Object.entries(o||{}).forEach(([n,v])=>r[G26.nrm(n)]=v);return n=>r[G26.nrm(n)]};
+  const q={ln:[L.length,G26.empreinte(L)]};
+  if(d.atp){const P=parNom(d.atp.p),A=(d.atp.ab||[]).map(G26.nrm);q.at=[d.atp.s,L.some(n=>P(n))?L.map(n=>Math.max(0,Math.min(1295,Math.round((+P(n)||0)*2)+72)).toString(36).padStart(2,'0')).join(''):''];
+    const ab=L.map((n,i)=>A.includes(G26.nrm(n))?i:-1).filter(i=>i>=0);if(ab.length)q.at.push(ab)}
+  const H=parNom(d.h),N=[...new Set(L.flatMap(n=>Object.keys((H(n)||{}).s||{})))].sort();
+  if(N.length){const w=ecrireBits();w.n(N.length,2); // bonus R, A, K, T puis points gagnés sans bonus
+    N.forEach(k=>{w.n(+k,2);L.forEach(n=>{const h=H(n),v=h&&h.s&&h.s[k];w.n(v?1:0,1);if(!v)return;const b=v.reduce((a,x)=>a+x,0);v.forEach(x=>w.rice(x,1));w.rice(Math.max(0,(h.p&&h.p[k]!=null?h.p[k]:b)-b),2)})});
+    L.forEach(n=>w.n(Math.max(0,PRIO.indexOf(((H(n)||{}).ch||[]).join('').slice(0,3))),6));q.hi=w.txt()}
+  if(d.av&&d.ids)q.va=L.map(n=>{const i=d.ids.indexOf(d.av[n]);return i<0?'.':i.toString(36)}).join('');
+  return q};
+G26.deQR=(L,q,ids)=>{if(!q||!q.ln)return null;if(q.ln[0]!==L.length||q.ln[1]!==G26.empreinte(L))return {liste:false};
+  const r={liste:true};
+  if(q.at){const [s,t,ab]=q.at,p={};if(t)L.forEach((n,i)=>{const v=(parseInt(t.slice(i*2,i*2+2),36)-72)/2;if(v)p[n]=v});r.atp={s:+s,p};if(ab&&ab.length)r.atp.ab=ab.map(i=>L[i]).filter(Boolean)}
+  if(q.hi){const w=lireBits(q.hi),O=L.map(()=>({s:{},p:{}}));for(let j=w.n(2);j>0;j--){const k=w.n(2);O.forEach(o=>{if(!w.n(1))return;const v=[0,0,0,0].map(()=>w.rice(1));o.s[k]=v;o.p[k]=v.reduce((a,x)=>a+x,0)+w.rice(2)})}
+    r.h={};O.forEach((o,i)=>{const c=PRIO[w.n(6)]||'';if(c)o.ch=[...c];if(Object.keys(o.s).length)r.h[L[i]]=o})}
+  if(q.va&&ids){r.av={};L.forEach((n,i)=>{const c=q.va[i];if(c&&c!=='.'&&ids[parseInt(c,36)])r.av[n]=ids[parseInt(c,36)]})}
+  return r};
 G26.brK=Object.fromEntries(G26.br.map(b=>[b.k,b]));
 // Score parlant d'un match de SRP et son degré
 G26.degre=s=>s>=G26.degres[2]?4:s>=G26.degres[1]?3:s>=G26.degres[0]?2:1;

@@ -408,6 +408,7 @@ function modeListe(C,actuelle,tout){
     d.addEventListener('click',ev=>{const b=ev.target.closest('button[data-v]');if(!b)return;d.remove();ok(b.dataset.v||null)});
     document.body.appendChild(d)})}
 function fusionListe(t,anciens){const vus=new Set([...t.keys()].map(cleNomL));(anciens||[]).forEach(n=>{if(!vus.has(cleNomL(n))){t instanceof Map?t.set(n,''):t.add(n)}})}
+const RESCAN=L=>'\n\nAu prochain cours ('+L.join(', ')+'), fais scanner une fois le « QR d’inscription » à tous les groupes : bouton « 📋 Nouveau téléphone ? » sous le QR du jour. Le QR du jour seul n’apporte pas la nouvelle liste.';
 async function importerListe(files,texte,classeDefaut){
   let lots=[];
   if(files&&files.length&&!window.XLSX)await chargerScript('xlsx.js');
@@ -432,8 +433,10 @@ async function importerListe(files,texte,classeDefaut){
   const avant={};C.forEach(c=>avant[c]=((DB.classesL[c]||{}).eleves||[]).slice());
   const mode=await modeListe(C,c=>avant[c],tout);if(!mode)return;
   if(mode==='ajout')C.forEach(c=>fusionListe(tout[c],avant[c]));
-  C.forEach(c=>{const old=DB.classesL[c]||{lien:''};DB.classesL[c]={eleves:[...tout[c]].sort(triNom),lien:old.lien||''}});
-  journal('Listes importées : '+C.map(c=>c+' ('+tout[c].size+')').join(', '));if(mode==='ajout'){const r=C.map(c=>{const ka=new Set(avant[c].map(cleNomL)),nv=[...tout[c].keys()].filter(n=>!ka.has(cleNomL(n)));return c+' : '+(nv.length?'+'+nv.length+' ('+nv.join(', ')+')':'aucun nouveau nom')+' → '+tout[c].size+' élèves'});setTimeout(()=>alert('Élèves ajoutés\n'+r.join('\n')+'\n\nPense à refaire scanner le QR de démarrage aux groupes de cette classe.'),50)}
+  C.forEach(c=>{const old=DB.classesL[c]||{};DB.classesL[c]=Object.assign({},old,{eleves:[...tout[c]].sort(triNom),lien:old.lien||''})});   /* 25/12/2026 : le parcours, les paliers et la clé de la classe restent */
+  const refaire=C.filter(c=>avant[c].length&&avant[c].join('|')!==DB.classesL[c].eleves.join('|'));
+  journal('Listes importées : '+C.map(c=>c+' ('+tout[c].size+')').join(', '));if(mode==='ajout'){const r=C.map(c=>{const ka=new Set(avant[c].map(cleNomL)),nv=[...tout[c].keys()].filter(n=>!ka.has(cleNomL(n)));return c+' : '+(nv.length?'+'+nv.length+' ('+nv.join(', ')+')':'aucun nouveau nom')+' → '+tout[c].size+' élèves'});setTimeout(()=>alert('Élèves ajoutés\n'+r.join('\n')+(refaire.length?RESCAN(refaire):'')),50)}
+  else if(refaire.length)setTimeout(()=>alert('Liste remplacée.'+RESCAN(refaire)),50);
   DB.classe=C[0];sauver();rendre();
 }
 /* 24/11/2026 : choisir la séance que le QR de la classe ouvre aujourd'hui (mémoire commune eps-code.js) */
@@ -448,10 +451,15 @@ const SQR={
 };
 SQR.brancher('ttp',c=>qrDemarrage(c),c=>{const L=DB.classesL[c];if(!L)return;if(!L.cc){L.cc=EPSCode.nouvelleCle();sauver()}EPSCode.preparer({app:'ttp',classe:c,cle:L.cc,titre:'Tennis de table',seances:Array.from({length:9},(_,i)=>({v:String(i+1),n:'Séance '+(i+1),c:'S'+(i+1)})).map(x=>({v:x.v,n:x.n})),qr:cj=>qrDemarrage(c,cj,true)})});
 /* 11/12/2026 : QR du cours léger par défaut (sans liste : bien plus facile à lire) ; QR d'inscription complet au choix */
+/* 25/12/2026 : points ATP, absents, polygones et priorités partent par numéro d'élève (G26.versQR), pour la séance que ce QR ouvre */
 async function qrDemarrage(c,cjForce,svgSeul,complet){
   const L=DB.classesL[c],k=await clePublique();if(!L.cc){L.cc=EPSCode.nouvelleCle();sauver()}const q={a:'TTE',v:1,t:'C',c,l:L.eleves,u:L.lien||'',k,cc:L.cc,cj:cjForce||await EPSCode.cjDuJour('ttp',c,L.cc,undefined,Array.from({length:9},(_,i)=>String(i+1)))};
-  if(window.G6P&&G6P.estG26(c)){q.pa='g26';q.pal=G6P.palAncien(c);q.pp=G6P.palDe(c);const h=G6P.histoire(c);if(Object.keys(h).length)q.h=h;if(DB.gristATP)q.gr=DB.gristATP;const at=window.ATPP&&ATPP.pourQR(c);if(at)q.atp=at;if(window.ATPP){q.ap=ATPP.seuils();const av=ATPP.avatarsClasse(c);if(av)q.avs=av}} // parcours GAREEPS 2026
-  const txt=await TTQR.encoder(!complet&&window.EPSCours&&EPSCours.leger?EPSCours.leger(q):q);
+  if(window.G6P&&G6P.estG26(c)){const h=G6P.histoire(c),AT=window.ATPP,main=cjForce==='0000';   // parcours GAREEPS 2026
+    const s=(q.cj&&+q.cj.s)||(main&&+(document.getElementById('main-s')||{}).value)||DB.seance||1,at=AT?AT.pourQR(c,s):null;
+    q.pa='g26';q.pal=G6P.palAncien(c);q.pp=G6P.palDe(c);if(DB.gristATP)q.gr=DB.gristATP;if(AT)q.ap=AT.seuils();
+    if(main){q.h=h;if(at)q.atp=at}   // saisie à la main (prof-main.js) : pas de QR à lire, tout part en clair
+    else Object.assign(q,G26.versQR(L.eleves,{atp:at,h,av:complet&&AT?AT.avatarsClasse(c):null,ids:window.G26AV?G26AV.AV.map(a=>a.id):null}))}
+  const txt=await TTQR.encoder(!complet&&window.EPSCours&&EPSCours.leger?EPSCours.leger(q,['pal']):q);
   let svg;try{svg=TTQR.svgQR(txt)}catch(e){svg='<p class="avert">Liste trop longue pour un seul QR.</p>'}
   if(svgSeul)return svg;
   const d=document.createElement('div');d.className='qr-plein';
@@ -466,7 +474,7 @@ function rappelArchive(){if(typeof DEMO!=='undefined'&&DEMO)return '';const now=
   return y==null?'':`<section class="carte rappel-archive"><h3>Nouvelle année scolaire</h3><p class="small">L’outil contient encore des séances de ${y}-${y+1}. Archive-les avant d’importer les classes de cette année : la sauvegarde est téléchargée, puis l’outil repart à zéro.</p><button class="bt" type="button" data-act="archiver">Archiver ${y}-${y+1} et repartir à zéro</button></section>`}
 function vClasses(){
   const C=Object.keys(DB.classesL).sort();
-  return `${window.EPSCours&&DB.classe?EPSCours.carteCours('Cours du jour · '+DB.classe,[['data-act="qrdem" data-v="'+esc(DB.classe)+'"','▦ QR du jour','à afficher en arrivant','bt act'],['data-act="vue" data-v="appel"','📋 Appel','absents et inaptes','bt'],['data-act="scanner"','📷 Scanner les QR','en fin de cours','bt noir']]):''}${!C.length?AVT('prof','Bienvenue ! Commence par importer la liste Pronote de ta classe.'):''}${rappelArchive()}<h2>Classes</h2>
+  return `${window.EPSCours&&DB.classe?EPSCours.carteCours('Cours du jour · '+DB.classe,[['data-act="qrdem" data-v="'+esc(DB.classe)+'"','▦ QR du jour','à afficher en arrivant','bt act'],['data-act="vue" data-v="appel"','📋 Appel','absents et inaptes','bt'],['data-act="scanner"','📷 Scanner les QR','en fin de cours','bt noir']]):''}${!C.length?AVT('prof','Bienvenue ! Commence par importer la liste Pronote de ta classe.'):''}${rappelArchive()}<h2>Classes</h2>${!C.length&&window.ATPP?ATPP.carteBorne():''}
   <section class="carte"><h3>Importer une liste Pronote</h3>
     <p class="small muted">Pronote : liste des élèves de la classe → Exporter (xlsx, xls ou csv). Si le fichier a une colonne « Classe », plusieurs classes peuvent être importées d’un coup. Tu peux aussi coller la liste (un élève par ligne, « NOM Prénom »).</p>
     <div class="grille2"><div><label class="ch" for="cl-nom">Nom du groupe (Terminale, ex. Term13h) — vide en Seconde : chaque élève garde aussi sa classe Pronote du fichier</label><input id="cl-nom" type="text" placeholder="1G3"></div>
@@ -481,7 +489,8 @@ function vClasses(){
     <div class="rangee" style="margin-top:10px"><button class="bt orange" type="button" data-act="qrdem" data-v="${esc(c)}">QR de démarrage</button>
       ${window.EPSCours&&EPSCours.pronoteResume?EPSCours.pronoteResume(c):''}<details><summary class="small">Voir la liste</summary><ol class="small">${L.eleves.map(n=>`<li>${esc(n)}${window.EPSCours&&EPSCours.pronoteTag?EPSCours.pronoteTag(c,n):''}</li>`).join('')}</ol></details>
       <button class="bt mini danger" type="button" data-act="clsuppr" data-v="${esc(c)}">Retirer la classe</button></div>
-    <p class="small muted">Le QR contient la liste et le lien : si tu les modifies, les groupes rescannent le nouveau QR (Groupe → Changer de classe).</p></section>`}).join(''):'<p class="muted">Aucune classe pour l’instant.</p>'}
+    <p class="small muted">Le QR du jour ne contient ni la liste ni le lien. Si tu les modifies, fais scanner une fois le <b>QR d’inscription</b> à tous les groupes (bouton « 📋 Nouveau téléphone ? » sous le QR).</p></section>`}).join(''):'<p class="muted">Aucune classe pour l’instant.</p>'}
+  ${C.length&&window.ATPP&&!C.some(c=>DB.classesL[c].pa==='g26')?ATPP.carteBorne():''}
 <section class="carte"><h3>🔑 Un groupe a oublié son code</h3><ol class="small"><li>Le groupe touche « Code oublié ? ». <b>Si un QR s’affiche</b> : scanne-le avec <b>Scanner</b> de cet outil, le code s’affiche en grand ; dis-le au groupe. Rien n’est perdu.</li><li><b>Sinon</b> (carnet pas encore protégé) : le groupe supprime son carnet, en crée un nouveau, et tu lui donnes le <b>QR de reprise</b> de chaque élève (Élèves → fiche).</li></ol><p class="small muted">Un groupe est protégé dès qu’il a scanné le QR de la classe (version de novembre 2026) puis ouvert son carnet avec son code : <b>fais rescanner le QR de la classe au prochain cours</b>. Garde ta sauvegarde : la clé qui lit les codes est dedans.</p></section>
   <section class="carte"><h3>Fin d’année</h3><p class="small muted">Télécharge une sauvegarde complète, puis vide l’outil pour la rentrée suivante.</p><button class="bt mini danger" type="button" data-act="archiver">Archiver l’année et repartir à zéro</button></section>`;
 }
