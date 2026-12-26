@@ -11,6 +11,7 @@
    Options : BASE=http://localhost:8810  CYCLE=tennis-de-table (ou cycle-tennis-de-table)
    Sortie : une ligne OK / ÉCHEC par vérification, code de sortie 1 si un échec.
    25/12/2026 : parcours GAREEPS 2026 et tournoi ATP (partie 9).
+   26/12/2026 : tables de la SCE, à 4 ou à 3, reprise et rattrapage (partie 10).
    ===================================================================== */
 'use strict';
 const { chromium } = require('playwright');
@@ -153,6 +154,35 @@ const ok=(nom,cond,detail)=>{console.log((cond?'OK     ':'ÉCHEC  ')+nom+(detail
   await G.click('#atp-plein [data-act=atpgrand]');const cle=await G.evaluate(()=>DB.classesL['1G1'].cc);await G.evaluate(()=>{importerListe([],'ZIDANI Nora','1G1')});await G.waitForSelector('button[data-v="ajout"]');await G.click('button[data-v="ajout"]');await G.waitForTimeout(300);
   ok('Élève ajouté : parcours, paliers et clé de la classe gardés',await G.evaluate(k=>{const c=DB.classesL['1G1'];return c.eleves.length===33&&c.pa==='g26'&&c.pp.join()==='15,25,40'&&c.cc===k},cle));
   const j2=await qr(9,false);ok('Liste changée : le téléphone demande le QR d’inscription',await T.evaluate(async t=>{recevoirClasse(await TTQR.decoder(t));return !!S.cfg.lc&&S.cfg.pa==='g26'},j2));
+
+  /* ---------- 10. Tables de la SCE (26/12/2026) : 35 élèves, 1 absent, 1 inapte ; table de 3, reprise, rattrapage, une seule SCE ---------- */
+  await G.evaluate(async()=>{await importerListe([],Array.from({length:35},(_,i)=>'MART'+String.fromCharCode(65+i%26)+(i>25?'X':'')+' '+['Ana','Bob','Cléo'][i%3]).join('\n'),'1G2');const L=DB.classesL['1G2'];L.pa='g26';DB.classe='1G2';DB.seance=1;
+    [[3,'a'],[17,'i']].forEach(([i,s])=>apModifier('1G2','1',cleEleve('1G2',L.eleves[i]),e=>{e.s=s;return e}));DB.vue='appel';sauver();rendre()});
+  const cap=await G.evaluate(()=>([...document.querySelectorAll('#main section')].find(x=>/SCE aujourd/.test(x.innerText))||{innerText:''}).innerText.replace(/\s+/g,' '));ok('Appel : « 33 joueurs présents : 6 tables de 4 et 3 tables de 3 »',/33 joueurs présents : 6 tables de 4 et 3 tables de 3/.test(cap),cap);
+  await G.click('[data-ts=voir]');const fort=await G.evaluate(()=>[...document.querySelectorAll('[data-ts=niv]')].slice(-4).map(x=>x.dataset.v));for(const n of fort)await G.click(`[data-ts=niv][data-v="${n}"]`);await G.click('[data-ts=composer]');await G.waitForTimeout(150);
+  const cpo=await G.evaluate(()=>TSCE.pourQR('1G2',1)),E2=await G.evaluate(()=>DB.classesL['1G2'].eleves),kd=Object.keys(cpo.d)[0];
+  ok('Tables composées : chacun a la sienne, l’inapte marque à 3, les forts en tête',cpo.t.map(J=>J.length).sort().join('')==='333444444'&&new Set(cpo.t.flat()).size===33&&!cpo.t.flat().includes(E2[3])&&cpo.d[kd]===E2[17]&&cpo.t[kd].length===3&&fort.every(n=>cpo.t.findIndex(J=>J.includes(n))<=2),cpo.t.map(J=>J.length).join());
+  const petitT=await G.evaluate(()=>[...document.querySelectorAll('#main [data-ts]')].filter(b=>{const r=b.getBoundingClientRect();return r.height&&r.height<44&&!b.classList.contains('lien')}).length);ok('Tables : cibles tactiles ≥ 44 px',petitT===0,petitT+' trop petites');
+  await G.click('[data-ts=plein]');await G.waitForTimeout(200);const pln=await G.evaluate(()=>{const g=document.querySelector('#ts-plein .tp-g');return {n:g.children.length,deb:g.scrollHeight-g.clientHeight,f:parseInt(getComputedStyle(g).getPropertyValue('--f')),coupe:[...g.querySelectorAll('span')].filter(e=>e.scrollWidth>e.clientWidth+1).length}});ok('Affichage en grand : 9 tables visibles, aucun nom coupé',pln.n===9&&pln.deb<=1&&!pln.coupe&&pln.f>=20,JSON.stringify(pln));await G.click('[data-ts=fermer]');
+  const qr2=(s,complet)=>G.evaluate(async([s,complet])=>{EPSCode.choisirSeance('ttp','1G2',String(s));let t='';const e0=TTQR.encoder;TTQR.encoder=async x=>t=await e0(x);try{await qrDemarrage('1G2',undefined,true,complet)}finally{TTQR.encoder=e0}return t},[s,complet]);
+  const k3=cpo.t.findIndex((J,i)=>J.length===3&&!cpo.d[i]),J3=E2.filter(n=>cpo.t[k3].includes(n)),gu=await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),U=await page(gu,ELEVE);
+  const recu2=async(s,complet)=>U.evaluate(async([t,s])=>{recevoirClasse(await TTQR.decoder(t));await new Promise(r=>setTimeout(r,200));S.seance=s;S.tab='sce';rendre()},[await qr2(s,complet),s]);
+  await U.evaluate(async([i,n])=>{localStorage.setItem('tennis-de-table-eleves:decouverte','1');recevoirClasse(await TTQR.decoder(i));await new Promise(r=>setTimeout(r,400));fermer();await nouveauGroupe('1G2','2468');S.eleves=[{id:uid(),nom:n}]},[await qr2(1,true),J3[1]]);await recu2(1,false);
+  const vt=await U.evaluate(()=>({t:document.querySelector('#main').innerText.replace(/\s+/g,' '),n:document.querySelectorAll('[data-act=g6tbl]').length}));ok('Téléphone : trouve sa table tout seul',vt.n===1&&vt.t.includes('Table '+(k3+1)+' ')&&J3.every(n=>vt.t.includes(n))); // J3 : ordre de la liste, celui du téléphone
+  // SCE à 3 jouée au doigt : 2 matchs, puis la suite au cours suivant ; chaque balle est recomptée ici
+  await U.click('[data-act=g6tbl]');const cb={0:[0,0,0,0,0,0],1:[0,0,0,0,0,0],2:[0,0,0,0,0,0]};let gx=11;const rx=n=>{gx=(gx*16807)%2147483647;return gx%n};
+  const jouerSCE=async mi=>{const [ia,ib]=[[0,1],[1,2],[2,0]][mi];await U.click('[data-act=g6go][data-v=a]');for(let i=0;i<12;i++){const w='ab'[rx(2)],srv='aabb'[i%4],B=(srv===w?'RAKT-':'AKT-'),z=B[rx(B.length)],c=cb[w==='a'?ia:ib];await U.click(`#g6m [data-act=g6pt][data-v=${w}]`);await U.click(`#g6m [data-act=g6bonus][data-v="${z}"]`);c[4]++;if(srv===w)c[5]++;const q='RAKT'.indexOf(z);if(q>=0)c[q]++}
+    if(await U.$('#g6m [data-act=g6dec]'))await U.click('#g6m [data-act=g6dec][data-v=b]');await U.click('#g6m [data-act=g6mfin]');await U.click('[data-act=g6suivant]');await U.waitForTimeout(80)};
+  const envoyer=async s=>{for(const t of await U.evaluate(async s=>(await G26V.qrs(s)).map(x=>x.txt),s))await G.evaluate(async t=>{importerQR(await TTQR.decoder(t));sauver()},t)};
+  const reg=await U.evaluate(()=>document.querySelector('#main').innerText);ok('Table de 3 : un observateur pour deux, le gagnant annonce',/→ les deux/.test(reg)&&/le gagnant du point annonce son bonus/.test(reg));
+  await jouerSCE(0);await jouerSCE(1);await envoyer(1);const pf=await G.evaluate(()=>{DB.vue='g26';rendre();return document.querySelector('#main').innerText.replace(/\s+/g,' ')});ok('SCE pas finie : signalée au professeur',/SCE pas finie : n°1, table \d+ \([^)]+\), 2 matchs sur 3/.test(pf));
+  await recu2(2,false);const rp=await U.evaluate(()=>document.querySelector('#main').innerText.replace(/\s+/g,' '));await U.click('[data-act=g6reprendre]');await U.waitForTimeout(80);await jouerSCE(2);await envoyer(2);
+  const fin3=await G.evaluate(J=>{const H=G6P.histoire('1G2'),T=G6P.tablesClasse('1G2');return {n:T.length,v:J.map(n=>H[n].s[1].concat(H[n].p[1],H[n].sv[1]).join())}},J3);ok('SCE reprise au cours suivant : une seule table, bonus et points justes',/Une SCE n’est pas finie/.test(rp)&&fin3.n===1&&fin3.v.every((x,i)=>x===cb[i].join()),fin3.v.join(' | '));
+  // rattrapage de l'absent avec deux volontaires de cette table : leur premier résultat reste, l'absent est noté sur une seule SCE
+  await recu2(3,false);await U.evaluate(L=>{S.eleves=[{id:uid(),nom:L[0]}];delete S.g26t[3];rendre();document.querySelector('#g6sce [data-v="1"]').click();document.querySelector('#g6tb').value='9';L.forEach((n,i)=>document.querySelector('#g6j'+i).value=n);document.querySelector('#g6j3').value='';document.querySelector('[data-act=g6creer]').click()},[E2[3],J3[0],J3[1]]);
+  const vol=await U.evaluate(()=>(S.g26t[3].vol||[]).join());for(let i=0;i<3;i++)await jouerSCE(i);const rv=await U.evaluate(()=>(document.querySelector('#main').innerText.match(/ton premier résultat reste/g)||[]).length);await envoyer(3);
+  const rat=await G.evaluate(([J,a])=>{const H=G6P.histoire('1G2'),A=G6N.afl1('1G2',cleEleve('1G2',a),a,null),W={pn:3,pp:2};return {v:J.map(n=>H[n].s[1].concat(H[n].p[1],H[n].sv[1]).join()),abs:!!(H[a]&&H[a].s[1]),prog:A.prog,poly:A.poly,att:Math.round(4*(W.pn+W.pp)*Math.min(1,A.part/75))/4}},[J3,E2[3]]);
+  ok('Rattrapage : les volontaires gardent leur premier résultat',vol==='1,2'&&rv===2&&rat.v.join('|')===fin3.v.join('|')&&rat.abs);ok('Une seule SCE : polygone noté sur le niveau seul, sur 5',rat.prog===null&&rat.poly===rat.att,rat.poly+' attendu '+rat.att);
 
   ok('Aucune erreur JavaScript',!erreurs.length,erreurs.slice(0,3).join(' · '));
   await b.close();

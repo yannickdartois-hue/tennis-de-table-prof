@@ -18,8 +18,9 @@ const palDe=c=>{const L=DB.classesL[c];return L&&Array.isArray(L.pp)&&L.pp.lengt
 const palAncien=c=>{const L=DB.classesL[c];return L&&Array.isArray(L.pal)&&L.pal.length===3?L.pal:G26.paliers};
 function scoreM(b){let a=0,c=0;for(let i=0;i<b.length;i+=2){if(b[i]==='a')a++;else if(b[i]==='b')c++}return {a,b:c}}
 // Totaux d'un joueur (index p) dans une table : bonus R/A/K/T + victoires ; ps = points gagnés sur son service (null si on ne sait pas qui servait)
-function totaux(t,p){const v={R:0,A:0,K:0,T:0};let vic=0,pts=0,ps=0;
-  t.m.forEach((m,mi)=>{const [ia,ib]=G26.rot[mi],c=ia===p?'a':ib===p?'b':null;if(!c)return;
+const rotT=t=>G26.rotDe(t.joueurs.length,t.dsp); // ordre des matchs : table de 4 ou de 3
+function totaux(t,p){const v={R:0,A:0,K:0,T:0},Q=rotT(t);let vic=0,pts=0,ps=0;
+  t.m.forEach((m,mi)=>{const [ia,ib]=Q[mi]||[],c=ia===p?'a':ib===p?'b':null;if(!c)return;
     if(m.b.length&&!m.srv)ps=null;
     for(let i=0;i<m.b.length;i+=2)if(m.b[i]===c){pts++;if(ps!=null&&G26.serveur(m.srv,i/2)===c)ps++;if(m.b[i+1]!=='-')v[m.b[i+1]]=(v[m.b[i+1]]||0)+1}
     const s=scoreM(m.b),w=s.a>s.b?'a':s.b>s.a?'b':m.dec;if(m.b.length>=24&&w===c)vic++});
@@ -29,31 +30,44 @@ function scoreSRP(x){const d=G26.srp.find(s=>s.k===x.k);const b=x.b||'',w=(b.mat
 
 /* ---------- Import ---------- */
 function ajouterTable(t){
-  if(!t||!t.joueurs||t.joueurs.length!==4)throw new Error('Table de SCE incomplète');
+  if(!t||!t.joueurs||t.joueurs.length<3||t.joueurs.length>4)throw new Error('Table de SCE incomplète');
   DB.sce=DB.sce||{};
   const id=norm(t.classe)+'|'+t.sce+'|'+t.joueurs.map(norm).sort().join(','),old=DB.sce[id];
   const nb=x=>x.m.reduce((s,m)=>s+m.b.length,0);
-  if(old&&(nb(old)>nb(t)||(nb(old)===nb(t)&&(old.ts||0)>=(t.ts||0)))){if(t.bil&&Object.keys(t.bil).length&&!Object.keys(old.bil||{}).length){old.bil=t.bil}return 'déjà à jour'}
+  if(old&&(nb(old)>nb(t)||(nb(old)===nb(t)&&(old.ts||0)>=(t.ts||0)))){if(t.bil&&Object.keys(t.bil).length&&!Object.keys(old.bil||{}).length){old.bil=t.bil}if(!old.obs&&t.obs)old.obs=t.obs;return 'déjà à jour'}
+  if(old&&old.obs&&!t.obs)t.obs=old.obs; // le QR ne porte pas les observations (trop long) : on garde celles du fichier
   DB.sce[id]=t;t.joueurs.forEach(j=>retenirNom(cleEleve(t.classe,j),j));if(!t.dsp)delete t.dsp;
   return old?'mise à jour':'nouvelle';
 }
 function depuisFichier(o){
   return ajouterTable({classe:o.classe||'',seance:+o.seance,sce:+o.sce||1,table:String(o.table||''),joueurs:o.joueurs,ts:Date.parse(o.exportedAt)/1000||0,
-    m:(o.matchs||[]).map(m=>({srv:m.srv||'',b:m.b||'',dec:m.dec||null,av:m.av||null})),obs:o.obs||{},bil:o.bilans||{},dsp:o.marqueur||''});
+    m:(o.matchs||[]).map(m=>Object.assign({srv:m.srv||'',b:m.b||'',dec:m.dec||null,av:m.av||null},m.passe?{x:1}:{})),obs:o.obs||{},bil:o.bilans||{},dsp:o.marqueur||''});
 }
 function depuisQR(q){
   return ajouterTable({classe:q.c||'',seance:+q.s,sce:+q.n||1,table:String(q.tb||''),joueurs:q.j,ts:q.ts||0,
-    m:(q.m||[]).map(([srv,b,dec,av])=>({srv,b:b||'',dec:dec||null,av:av?{a:av[0]?{pj:av[0][0],f:av[0][1],fo:av[0][2]}:null,b:av[1]?{pj:av[1][0],f:av[1][1],fo:av[1][2]}:null}:null})),obs:{},bil:q.bl||{},dsp:q.dsp||''});
+    m:(q.m||[]).map(([srv,b,dec,av,x])=>Object.assign({srv,b:b||'',dec:dec||null,av:av?{a:av[0]?{pj:av[0][0],f:av[0][1],fo:av[0][2]}:null,b:av[1]?{pj:av[1][0],f:av[1][1],fo:av[1][2]}:null}:null},x?{x:1}:{})),obs:null,bil:q.bl||{},dsp:q.dsp||''});
 }
 function g6DepuisQR(g){if(!g)return null;const [srp,stom]=g;
   return {srp:(srp||[]).map(([k,adv,obs,srv,b,tm])=>({k,adv,obs,srv,b,tm})),stom:(stom||[]).map(([k,at,nv,e,ok])=>({k,at,nv,e,ok}))}}
 
 /* ---------- Historique d'une classe (pour le QR de démarrage) ---------- */
 function tablesClasse(c){return Object.values(DB.sce||{}).filter(t=>norm(t.classe)===norm(c))}
+// Résultat retenu pour un élève à chaque SCE (26/12/2026) : la table où il a joué le plus de balles ; à égalité, la première.
+// Un volontaire qui complète un rattrapage garde donc son premier résultat, et une SCE refaite en entier remplace une SCE interrompue.
+// Renvoie {nom:{1:{t:table,p:place à la table,n:balles jouées},…}}
+function retenues(c){
+  const H={},nb=(t,p)=>{const Q=rotT(t);return t.m.reduce((s,m,mi)=>s+(Q[mi]&&(Q[mi][0]===p||Q[mi][1]===p)?m.b.length/2:0),0)};
+  tablesClasse(c).sort((a,b)=>a.sce-b.sce||a.seance-b.seance||(a.ts||0)-(b.ts||0)).forEach(t=>t.joueurs.forEach((j,p)=>{const o=H[j]||(H[j]={}),n=nb(t,p);if(!o[t.sce]||n>o[t.sce].n)o[t.sce]={t,p,n}}));
+  return H;
+}
+const retenuesDe=(c,nom)=>{const H=retenues(c);return H[nom]||(Object.entries(H).find(([n])=>norm(n)===norm(nom))||[])[1]||{}};
+// Tables pas finies qui comptent encore pour au moins un élève (un match « passé » exprès n'est pas à reprendre)
+const nbFinis=t=>t.m.filter(m=>m.b.length>=2*G26.balles).length;
+function inacheves(c){const S=new Set();Object.values(retenues(c)).forEach(R=>Object.values(R).forEach(({t})=>{if(t.m.some(m=>!m.x&&m.b.length<2*G26.balles))S.add(t)}));return [...S].sort((a,b)=>a.sce-b.sce||(+a.table)-(+b.table))}
 function histoire(c){
   const H={};
-  tablesClasse(c).sort((a,b)=>a.sce-b.sce||a.seance-b.seance).forEach(t=>t.joueurs.forEach((j,p)=>{
-    const h=H[j]||(H[j]={s:{},p:{},sv:{}});const x=totaux(t,p);h.s[t.sce]=x.v;h.p[t.sce]=x.pts;if(x.ps!=null)h.sv[t.sce]=x.ps;else delete h.sv[t.sce];const ch=t.bil&&t.bil[p];if(ch&&ch.length)h.ch=ch}));
+  Object.entries(retenues(c)).forEach(([j,R])=>{const h=H[j]={s:{},p:{},sv:{}};
+    Object.keys(R).sort((a,b)=>a-b).forEach(k=>{const {t,p,n}=R[k],x=totaux(t,p);h.s[k]=x.v;h.p[k]=x.pts;if(n<2*G26.balles)(h.x=h.x||{})[k]=1;if(x.ps!=null)h.sv[k]=x.ps;const ch=t.bil&&t.bil[p];if(ch&&ch.length)h.ch=ch})});
   return H;
 }
 
@@ -62,7 +76,7 @@ function reglage(c){
   const L=DB.classesL[c],g=L.pa==='g26',p=palDe(c);
   return `<div class="g6reg"><label class="ch" for="pa-${esc(c)}">Parcours de la classe</label>
   <select id="pa-${esc(c)}" data-pa="${esc(c)}"><option value=""${g?'':' selected'}>Étoile 7 axes (actuel)</option><option value="g26"${g?' selected':''}>GAREEPS 2026 (SCE / SRP / STOM)</option></select>
-  ${g?`<p class="small" style="margin:6px 0 0">Paliers du polygone (<b>% des points gagnés</b> avec ce bonus, sur les 2 matchs de SCE ; ⚡ Rapide : % des points gagnés à son service) : anneau 2 à partir de <input type="number" min="1" max="98" value="${p[0]}" data-pal="${esc(c)}" data-i="0" class="g6pal">, anneau 3 à partir de <input type="number" min="2" max="99" value="${p[1]}" data-pal="${esc(c)}" data-i="1" class="g6pal">, anneau 4 à partir de <input type="number" min="3" max="100" value="${p[2]}" data-pal="${esc(c)}" data-i="2" class="g6pal"> %</p>
+  ${g?`<p class="small" style="margin:6px 0 0">Paliers du polygone (<b>% des points gagnés</b> avec ce bonus, sur ses 2 matchs de SCE ; ⚡ Rapide : % des points gagnés à son service) : anneau 2 à partir de <input type="number" min="1" max="98" value="${p[0]}" data-pal="${esc(c)}" data-i="0" class="g6pal">, anneau 3 à partir de <input type="number" min="2" max="99" value="${p[1]}" data-pal="${esc(c)}" data-i="1" class="g6pal">, anneau 4 à partir de <input type="number" min="3" max="100" value="${p[2]}" data-pal="${esc(c)}" data-i="2" class="g6pal"> %</p>
   <p class="small muted" style="margin:4px 0 0">Au début des SCE n°2 et n°3, refais scanner le <b>QR de démarrage</b> : il apporte aux téléphones les polygones et les choix déjà reçus (${Object.keys(histoire(c)).length} élève(s) à ce jour).</p>`:''}</div>`;
 }
 
@@ -84,14 +98,15 @@ function vG26(){
     <td>${(h.ch||[]).map(x=>G26.brK[x].ic).join(' ')||'—'}</td>
     ${KS.map(x=>{const z=o.srp[x];return `<td style="text-align:center">${z?'D'+z.best+' <small class="muted">('+z.n+')</small>':'—'}</td>`}).join('')}
     <td style="text-align:center">${n1?n1+' <small class="muted">dont '+n2+' niv. 2</small>':'—'}</td></tr>`};
-  return `<h2>GAREEPS 2026 · ${esc(c)}</h2>
+  return `<h2>GAREEPS 2026 · ${esc(c)}</h2>${window.TSCE?TSCE.bouton(c):''}
   <section class="carte"><p class="small" style="margin-top:0">Polygone : part des points gagnés avec chaque bonus (⚡ rapide, 📐 architecte, 💥 KO, 🎯 tactique) sur les 2 matchs de chaque SCE, en %. ⚡ Rapide n’est possible que sur son service : il est rapporté aux points gagnés sur son service. Le nombre de bonus s’affiche au survol. Couleur = anneau atteint (paliers ${pal.join(' / ')} %). SRP : meilleur degré (nombre de matchs complets). STOM : ateliers validés sur 12.</p>
-  ${sansTable.filter(([n,L])=>L.length).map(([n,L])=>`<p class="avert small">SCE n°${n} : pas de table reçue pour ${L.map(esc).join(', ')}.</p>`).join('')}
+  ${sansTable.filter(([n,L])=>L.length).map(([n,L])=>`<p class="avert small">SCE n°${n} : pas de table reçue pour ${L.map(esc).join(', ')}. Absents ce jour-là ? Rattrapage au cours suivant, à 4 ou à 3 avec des volontaires (leur premier résultat reste).</p>`).join('')}
+  ${(P=>P.length?`<p class="avert small">SCE pas finie : ${P.map(t=>`n°${t.sce}, table ${esc(t.table)} (${t.joueurs.map(j=>esc(j.split(/\s+/)[0])).join(', ')}), ${nbFinis(t)} match${nbFinis(t)>1?'s':''} sur ${t.m.length}`).join(' · ')}. Au cours suivant, le même téléphone propose « Reprendre où on en était ».</p>`:'')(inacheves(c))}
   <div class="tablewrap"><table class="cl"><thead><tr><th rowspan="2">Élève</th>${[1,2,3].map(n=>`<th colspan="4">SCE ${n}</th>`).join('')}<th rowspan="2">Choix</th><th colspan="4">SRP</th><th rowspan="2">STOM</th></tr>
   <tr>${[1,2,3].map(()=>G26.br.map(b=>`<th title="${esc(b.n)}">${b.ic}</th>`).join('')).join('')}${G26.br.map(b=>`<th>${b.ic} ${G26.brK[b.k].srp}</th>`).join('')}</tr></thead>
   <tbody>${noms.map(ligne).join('')}</tbody></table></div></section>
   ${vStomClasse(c)}
-  <section class="carte"><h3>Tables de SCE reçues (${T.length})</h3>${T.length?`<ul class="small">${T.sort((a,b)=>a.sce-b.sce||(+a.table)-(+b.table)).map(t=>`<li>SCE ${t.sce} · séance ${t.seance} · table ${esc(t.table)} : ${t.joueurs.map(j=>esc(j.split(/\s+/)[0])).join(', ')} · ${t.m.filter(m=>m.b.length>=24).length}/4 matchs${t.dsp?' · 🩹 marqueur '+esc(t.dsp.split(/\s+/)[0]):''}</li>`).join('')}</ul>`:'<p class="muted small">Aucune pour l’instant : les téléphones des tables envoient leur résultat en fin de cours (Nuage ou QR).</p>'}</section>`;
+  <section class="carte"><h3>Tables de SCE reçues (${T.length})</h3>${T.length?`<ul class="small">${T.sort((a,b)=>a.sce-b.sce||(+a.table)-(+b.table)).map(t=>`<li>SCE ${t.sce} · séance ${t.seance} · table ${esc(t.table)} : ${t.joueurs.map(j=>esc(j.split(/\s+/)[0])).join(', ')} · ${nbFinis(t)}/${t.m.length} matchs${t.m.some(m=>m.x)?(n=>' ('+n+' passé'+(n>1?'s':'')+')')(t.m.filter(m=>m.x).length):''}${t.dsp?' · 🩹 marqueur '+esc(t.dsp.split(/\s+/)[0]):''}</li>`).join('')}</ul>`:'<p class="muted small">Aucune pour l’instant : les téléphones des tables envoient leur résultat en fin de cours (Nuage ou QR).</p>'}</section>`;
 }
 /* ---------- Polygone dessiné (même lecture que sur le téléphone de l'élève) ---------- */
 const COLS=['#64748B','#EA580C','#7C3AED'];
@@ -112,19 +127,19 @@ const liste_=v=>Array.isArray(v)?v:v&&typeof v==='object'?Object.values(v).flat(
 function tablesEleve(c,nom){return tablesClasse(c).map(t=>({t,p:t.joueurs.findIndex(j=>norm(j)===norm(nom))})).filter(x=>x.p>=0).sort((a,b)=>a.t.sce-b.t.sce||a.t.seance-b.t.seance)}
 function bilanSCE(c,nom){
   const T=tablesEleve(c,nom),pal=palDe(c);if(!T.length)return '';
-  const parSce={};T.forEach(x=>parSce[x.t.sce]=x); // la dernière table reçue pour chaque SCE
+  const parSce=retenuesDe(c,nom),aide=T.filter(x=>!Object.values(parSce).some(y=>y.t===x.t)); // aide : tables jouées en plus (rattrapage d'un camarade)
   const L=Object.values(parSce);
   const series=L.map(({t,p})=>({l:'SCE '+t.sce,v:totaux(t,p).pc,c:COLS[(t.sce-1)%3]}));
   // ce que compte la note « polygone progression »
   const R=L.length>1&&window.G6N?G6N.afl1(c,cleEleve(c,nom),nom,null).prio:null;
   let h=`<section class="carte"><h3>GAREEPS 2026 : polygone</h3>${polySVG(series,pal)}${R?`<p class="small" style="text-align:center;margin:8px 0 0">Points gagnés avec ${R.choix?'ses priorités ('+R.B.map(i=>G26.br[i].ic).join(' ')+')':'un bonus (aucune priorité choisie)'} : <b>${R.av} %</b> à la SCE ${R.n1}, <b>${R.ap} %</b> à la SCE ${R.n2}</p>`:''}</section>`;
-  L.forEach(({t,p})=>{const x=totaux(t,p);
-    const M=t.m.map((m,mi)=>{const [ia,ib]=G26.rot[mi],c2=ia===p?'a':ib===p?'b':null;if(!c2)return null;
+  L.forEach(({t,p})=>{const x=totaux(t,p),Q=rotT(t);
+    const M=t.m.map((m,mi)=>{const [ia,ib]=Q[mi]||[],c2=ia===p?'a':ib===p?'b':null;if(!c2)return null;
       const adv=t.joueurs[c2==='a'?ib:ia];
       let a=0,b=0;for(let i=0;i<m.b.length;i+=2){if(m.b[i]===c2)a++;else b++}
       const av=m.av&&m.av[c2]||null,gagne=a>b||(a===b&&m.dec===c2);
       return {mi,adv,a,b,gagne,fini:m.b.length>=24,dec:a===b&&m.dec?(m.dec===c2?' (décisif gagné)':' (décisif perdu)'):'',pj:av&&av.pj||'',fo:liste_(av&&av.fo),fa:liste_(av&&av.f)}}).filter(Boolean);
-    const vu=Object.entries(t.obs||{}).filter(([k])=>+k.split('>')[1]===p).map(([k,o])=>({qui:t.joueurs[+k.split('>')[0]],L:liste_(o)}));
+    const vu=Object.entries(t.obs||{}).filter(([k])=>+k.split('>')[1]===p).map(([k,o])=>({qui:t.joueurs[+k.split('>')[0]]||t.dsp||'?',L:liste_(o)}));
     const ch=t.bil&&t.bil[p]||[];
     h+=`<section class="carte"><h3>SCE n°${t.sce} · séance ${t.seance} · table ${esc(t.table)}${t.dsp?' <small class="muted">(marqueur : '+esc(t.dsp)+')</small>':''}</h3>
     <div class="tablewrap"><table class="cl"><thead><tr><th>Match</th><th>Contre</th><th>Score</th><th>Avant le match</th><th>Projet de jeu</th></tr></thead><tbody>
@@ -133,8 +148,9 @@ function bilanSCE(c,nom){
     </tbody></table></div>
     <div class="tablewrap"><table class="cl"><thead><tr><th></th>${G26.br.map(b=>`<th style="color:${b.col}">${b.ic} ${esc(b.n)}</th>`).join('')}<th>Points gagnés</th><th>Victoires</th></tr></thead><tbody>
     <tr><td>Bonus</td>${x.v.map((v,i)=>`<td style="text-align:center">${v} <small class="muted">(${x.pc[i]} %)</small></td>`).join('')}<td style="text-align:center">${x.pts}${x.ps!=null?` <small class="muted">(${x.ps} à son service)</small>`:''}</td><td style="text-align:center">${x.vic} / 2</td></tr></tbody></table></div>
-    <p class="small" style="margin:6px 0 0"><b>Vu par son observateur :</b> ${vu.filter(o=>o.L.length).map(o=>`${esc(o.qui)} a relevé ${o.L.map(esc).join(', ')}`).join(' · ')||'<span class="muted">rien de noté</span>'}</p>
+    <p class="small" style="margin:6px 0 0"><b>Vu par son observateur :</b> ${vu.filter(o=>o.L.length).map(o=>`${esc(o.qui)} a relevé ${o.L.map(esc).join(', ')}`).join(' · ')||`<span class="muted">${t.obs?'rien de noté':'pas transmis par le QR (seulement par le Nuage)'}</span>`}</p>
     <p class="small" style="margin:4px 0 0"><b>Priorités choisies après cette SCE :</b> ${ch.length?ch.map((k,i)=>`${i+1}. ${G26.brK[k].ic} ${esc(G26.brK[k].n)}`).join(' · '):'<span class="muted">non choisies</span>'}</p></section>`});
+  if(aide.length)h+=`<p class="small muted">Volontaire aussi à ${aide.map(({t})=>`la SCE n°${t.sce} (séance ${t.seance}, table ${esc(t.table)})`).join(', ')} : ce résultat ne compte pas pour ${esc(nom.split(/\s+/)[0])}.</p>`;
   return h;
 }
 /* ---------- STOM de la classe : élève × atelier ---------- */
@@ -166,5 +182,5 @@ document.addEventListener('change',e=>{
 });
 const css=document.createElement('style');css.textContent='.g6reg{margin-top:10px;padding-top:10px;border-top:1px dashed var(--trait)}.g6pal{width:58px;min-height:36px;text-align:center}';document.head.appendChild(css);
 
-window.G6P={estG26,palDe,palAncien,histoire,reglage,vG26,ficheG26,depuisFichier,depuisQR,g6DepuisQR};
+window.G6P={estG26,palDe,palAncien,histoire,retenuesDe,tablesClasse,reglage,vG26,ficheG26,depuisFichier,depuisQR,g6DepuisQR};
 })();

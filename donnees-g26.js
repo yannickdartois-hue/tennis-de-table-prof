@@ -136,8 +136,15 @@ const G26={
   // Ordre des 4 matchs à la table : [joueur 1, joueur 2, observateur du 1, observateur du 2] (index 0 à 3 = A, B, C, D).
   // Chacun joue 2 matchs ; à son 2e match, il affronte un joueur qu'il a observé (match 1 ou 2).
   rot:[[0,1,2,3],[2,3,0,1],[0,2,1,3],[1,3,0,2]],
+  // Table de 3 (26/12/2026), pour compléter quand l'effectif ne tombe pas juste : 3 matchs, chacun en joue 2, le 3e observe les deux joueurs.
+  // Un joueur (B) enchaîne contre un adversaire qu'il n'a pas vu jouer : il garde ses points forts.
+  rot3:[[0,1,2,2],[1,2,0,0],[2,0,1,1]],
+  // Table de 3 avec un marqueur dispensé (index 3) : chaque joueur retrouve son observateur.
+  rot3d:[[0,1,3,2],[1,2,3,0],[2,0,1,3]],
   balles:12
 };
+// Ordre des matchs d'une table de n joueurs (dsp : un marqueur dispensé est à la table)
+G26.rotDe=(n,dsp)=>n===3?(dsp?G26.rot3d:G26.rot3):G26.rot;
 // Tournoi ATP (règlement d'Arnaud Boissière) : points du vainqueur selon l'écart de rang au classement de début de séance.
 G26.atp={
   // vainqueur classé k rangs SOUS l'adversaire (il bat un mieux classé) : k=1..5+ ; k<0 : il bat un moins bien classé
@@ -190,6 +197,9 @@ G26.atpDoublons=L=>{const r={},vus={};
    at = [séance, points (2 caractères par élève), numéros des absents]
    hi = SCE et priorités en bits (petits nombres = peu de bits : 3 SCE de 32 élèves tiennent dans environ 250 caractères)
    hs = points gagnés sur son service à chaque SCE, en bits, pour les élèves présents dans hi (à part, pour que la v1.80 lise encore hi)
+   hx = [[SCE n°, numéros des élèves dont cette SCE n'est pas complète]…] : ils la refont sans être comptés comme volontaires (26/12/2026)
+   tb = [séance, SCE n°, numéro de table de chaque élève en bits (0 = aucune), marqueurs dispensés [[table, numéro d'élève]…]] :
+        tables composées par le professeur (prof-tables.js, 26/12/2026) ; le téléphone trouve la sienne tout seul
    va = avatars (1 caractère par élève, QR d'inscription seulement, pour une borne sur une autre tablette). */
 const B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const ecrireBits=()=>{const B=[],n=(v,l)=>{for(let i=l-1;i>=0;i--)B.push(v>>i&1)};return {n,rice(v,k){for(let i=v>>k;i>0;i--)B.push(1);B.push(0);n(v&(1<<k)-1,k)},
@@ -207,7 +217,10 @@ G26.versQR=(L,d)=>{const parNom=o=>{const r={};Object.entries(o||{}).forEach(([n
     N.forEach(k=>{w.n(+k,2);L.forEach(n=>{const h=H(n),v=h&&h.s&&h.s[k];w.n(v?1:0,1);if(!v)return;const b=v.reduce((a,x)=>a+x,0);v.forEach(x=>w.rice(x,1));w.rice(Math.max(0,(h.p&&h.p[k]!=null?h.p[k]:b)-b),2)})});
     L.forEach(n=>w.n(Math.max(0,PRIO.indexOf(((H(n)||{}).ch||[]).join('').slice(0,3))),6));q.hi=w.txt();
     const x=ecrireBits();let su=0; // 0 = inconnu, sinon 1 + points gagnés sur son service sans Rapide
-    N.forEach(k=>L.forEach(n=>{const h=H(n),v=h&&h.s&&h.s[k];if(!v)return;const ps=h.sv&&h.sv[k];if(ps!=null)su=1;x.rice(ps!=null?Math.max(0,ps-v[0])+1:0,1)}));if(su)q.hs=x.txt()}
+    N.forEach(k=>L.forEach(n=>{const h=H(n),v=h&&h.s&&h.s[k];if(!v)return;const ps=h.sv&&h.sv[k];if(ps!=null)su=1;x.rice(ps!=null?Math.max(0,ps-v[0])+1:0,1)}));if(su)q.hs=x.txt();
+    const X=N.map(k=>[k].concat(L.map((n,i)=>((H(n)||{}).x||{})[k]?i:-1).filter(i=>i>=0))).filter(a=>a.length>1);if(X.length)q.hx=X}
+  if(d.tb&&d.tb.t&&d.tb.t.length){const w=ecrireBits(),T={},M=[];d.tb.t.forEach((J,k)=>J.forEach(n=>T[G26.nrm(n)]=k+1));L.forEach(n=>w.n(Math.min(15,T[G26.nrm(n)]||0),4));
+    Object.entries(d.tb.d||{}).forEach(([k,n])=>{const i=L.findIndex(x=>G26.nrm(x)===G26.nrm(n));if(i>=0)M.push([+k+1,i])});q.tb=[d.tb.s,d.tb.sce,w.txt()];if(M.length)q.tb.push(M)}
   if(d.av&&d.ids)q.va=L.map(n=>{const i=d.ids.indexOf(d.av[n]);return i<0?'.':i.toString(36)}).join('');
   return q};
 G26.deQR=(L,q,ids)=>{if(!q||!q.ln)return null;if(q.ln[0]!==L.length||q.ln[1]!==G26.empreinte(L))return {liste:false};
@@ -215,7 +228,9 @@ G26.deQR=(L,q,ids)=>{if(!q||!q.ln)return null;if(q.ln[0]!==L.length||q.ln[1]!==G
   if(q.at){const [s,t,ab]=q.at,p={};if(t)L.forEach((n,i)=>{const v=(parseInt(t.slice(i*2,i*2+2),36)-72)/2;if(v)p[n]=v});r.atp={s:+s,p};if(ab&&ab.length)r.atp.ab=ab.map(i=>L[i]).filter(Boolean)}
   if(q.hi){const w=lireBits(q.hi),x=q.hs?lireBits(q.hs):null,O=L.map(()=>({s:{},p:{}})),K=[];for(let j=w.n(2);j>0;j--){const k=w.n(2);K.push(k);O.forEach(o=>{if(!w.n(1))return;const v=[0,0,0,0].map(()=>w.rice(1));o.s[k]=v;o.p[k]=v.reduce((a,x)=>a+x,0)+w.rice(2)})}
     if(x)K.forEach(k=>O.forEach(o=>{if(!o.s[k])return;const n=x.rice(1);if(n)(o.sv=o.sv||{})[k]=o.s[k][0]+n-1}));
+    (q.hx||[]).forEach(([k,...I])=>I.forEach(i=>{if(O[i])(O[i].x=O[i].x||{})[k]=1}));
     r.h={};O.forEach((o,i)=>{const c=PRIO[w.n(6)]||'';if(c)o.ch=[...c];if(Object.keys(o.s).length)r.h[L[i]]=o})}
+  if(q.tb){const [s,sce,t,M]=q.tb,w=lireBits(t),T={};L.forEach(n=>{const k=w.n(4);if(k)(T[k]=T[k]||[]).push(n)});r.tb={s:+s,sce:+sce,t:T};if(M){r.tb.d={};M.forEach(([k,i])=>{if(L[i])r.tb.d[k]=L[i]})}}
   if(q.va&&ids){r.av={};L.forEach((n,i)=>{const c=q.va[i];if(c&&c!=='.'&&ids[parseInt(c,36)])r.av[n]=ids[parseInt(c,36)]})}
   return r};
 G26.brK=Object.fromEntries(G26.br.map(b=>[b.k,b]));

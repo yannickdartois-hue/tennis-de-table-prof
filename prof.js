@@ -208,9 +208,9 @@ function rendre(){
   $('#classes').innerHTML=C.length?`<label class="small">Classe <select id="selClasse">${C.map(c=>`<option${c===DB.classe?' selected':''}>${esc(c||'(sans classe)')}</option>`).join('')}</select></label>`:'';
   const g6=!!(window.G6P&&G6P.estG26(Object.keys(DB.classesL).find(x=>norm(x)===norm(DB.classe))));
   const O=[['classes','Classes'],['import','Importer'],['appel','Appel'],['tournoi','Tournoi'],['or','Défis or']].concat(g6?[['g26','GAREEPS'],['atp','ATP']]:[],[['pilotage','Pilotage'],['eleves','Élèves'],['note','Note'],['export','Exporter']]);
-  if((DB.vue==='g26'||DB.vue==='atp')&&!g6)DB.vue='eleves';
-  $('#onglets').innerHTML=O.map(o=>`<button type="button" data-act="vue" data-v="${o[0]}" class="${DB.vue===o[0]?'ici':''}">${o[1]}</button>`).join('');
-  const V={or:()=>window.POP?POP.vue():'',atp:()=>window.ATPP?ATPP.vATP():'',g26:()=>window.G6P?G6P.vG26():'',note:()=>window.vNote?vNote():'',pilotage:()=>window.vPilotage?vPilotage():'',classes:vClasses,appel:vAppel,import:vImport,tournoi:vTournoi,eleves:vEleves,export:vExport,fiche:vFiche};
+  if((DB.vue==='g26'||DB.vue==='atp'||DB.vue==='tables')&&!g6)DB.vue='eleves';
+  $('#onglets').innerHTML=O.map(o=>`<button type="button" data-act="vue" data-v="${o[0]}" class="${DB.vue===o[0]||(DB.vue==='tables'&&o[0]==='g26')?'ici':''}">${o[1]}</button>`).join('');
+  const V={tables:()=>window.TSCE?TSCE.vue():'',or:()=>window.POP?POP.vue():'',atp:()=>window.ATPP?ATPP.vATP():'',g26:()=>window.G6P?G6P.vG26():'',note:()=>window.vNote?vNote():'',pilotage:()=>window.vPilotage?vPilotage():'',classes:vClasses,appel:vAppel,import:vImport,tournoi:vTournoi,eleves:vEleves,export:vExport,fiche:vFiche};
   $('#main').innerHTML=bandeauSauvegarde()+V[DB.vue]();
 }
 function vImport(){
@@ -457,8 +457,8 @@ async function qrDemarrage(c,cjForce,svgSeul,complet){
   if(window.G6P&&G6P.estG26(c)){const h=G6P.histoire(c),AT=window.ATPP,main=cjForce==='0000';   // parcours GAREEPS 2026
     const s=(q.cj&&+q.cj.s)||(main&&+(document.getElementById('main-s')||{}).value)||DB.seance||1,at=AT?AT.pourQR(c,s):null;
     q.pa='g26';q.pal=G6P.palAncien(c);q.pp=G6P.palDe(c);if(DB.gristATP)q.gr=DB.gristATP;if(AT)q.ap=AT.seuils();
-    if(main){q.h=h;if(at)q.atp=at}   // saisie à la main (prof-main.js) : pas de QR à lire, tout part en clair
-    else Object.assign(q,G26.versQR(L.eleves,{atp:at,h,av:complet&&AT?AT.avatarsClasse(c):null,ids:window.G26AV?G26AV.AV.map(a=>a.id):null}))}
+    if(main){q.h=h;if(at)q.atp=at;const tx=window.TSCE&&TSCE.enClair(c,s);if(tx)q.tbx=tx}   // saisie à la main (prof-main.js) : pas de QR à lire, tout part en clair
+    else Object.assign(q,G26.versQR(L.eleves,{atp:at,h,tb:window.TSCE?TSCE.pourQR(c,s):null,av:complet&&AT?AT.avatarsClasse(c):null,ids:window.G26AV?G26AV.AV.map(a=>a.id):null}))}
   const txt=await TTQR.encoder(!complet&&window.EPSCours&&EPSCours.leger?EPSCours.leger(q,['pal']):q);
   let svg;try{svg=TTQR.svgQR(txt)}catch(e){svg='<p class="avert">Liste trop longue pour un seul QR.</p>'}
   if(svgSeul)return svg;
@@ -502,7 +502,7 @@ function vAppel(){
   const K=L.map(k=>({k,nom:nomAffiche(k),auto:autoAp(k,DB.seance,R,A)}));
   const choix=`<div class="strip">${S.map(s=>`<button type="button" data-act="seance" data-v="${s}" class="${s===DB.seance?'ici':''}">${labS(s)}</button>`).join('')}</div>
   ${seancesClasse().includes(DB.seance)?'':'<p class="muted small">Rien n’a encore été reçu pour cette séance.</p>'}`;
-  return apVue(DB.classe,String(DB.seance),'séance '+DB.seance,K,choix)+groupesAppel(DB.seance)+
+  return apVue(DB.classe,String(DB.seance),'séance '+DB.seance,K,choix)+(window.TSCE&&AP_MODE!=='bilan'?TSCE.carteAppel():'')+groupesAppel(DB.seance)+
   `<p class="small muted">« Hors liste » : nom absent de la liste Pronote, à fusionner depuis sa fiche. Les absents et inaptes de l’appel ne comptent pas dans l’écart de rang ATP ; <b>fais l’appel avant de montrer le QR de démarrage</b>.</p>`;
 }
 const AP_ANCIEN={present:{s:'p'},retard:{s:'p',m:['retard']},tenue:{s:'p',m:['tenue']},oubli:{s:'p',m:['oubli']},disp:{s:'i'},absent:{s:'a'},abj:{s:'a',m:['just']}};

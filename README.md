@@ -51,6 +51,14 @@ Pilotage → « Poules du jour » : proposition à partir d'une séance (1er mon
 ## Parcours GAREEPS 2026 (12/11/2026)
 Classes → « Parcours de la classe » : Étoile 7 axes (actuel) ou GAREEPS 2026. Paliers du polygone réglables. Polygone : bonus rapportés aux points gagnés ; ⚡ Rapide rapporté aux points gagnés **à son service**, seul moment où il est possible (`G26.pct`, service recalculé par `G26.serveur`). Le nombre de points gagnés au service part dans le QR du cours (`hs`) ; un téléphone pas à jour l'ignore. Note « polygone progression » (`prof-note-g26.js`, 25/12/2026) : part des points gagnés avec les priorités choisies après la 1re SCE, comparée à la dernière SCE, un quart des points par tranche de 10 % en plus, tous les points dès 75 % (avant : anneaux gagnés, sans compter les anneaux perdus). Onglet **GAREEPS** : polygones des SCE 1 à 3, choix, meilleur degré par SRP, ateliers STOM validés, tables reçues et élèves sans table. Le QR de démarrage apporte aux téléphones les polygones et choix déjà reçus : le refaire scanner au début des SCE n°2 et n°3. Fichiers : `prof-gareeps26.js`, `donnees-g26.js` (identique dans l'appli élève).
 
+## Tables de la SCE — `prof-tables.js` (26/12/2026)
+- À partir de l'appel : tables de 4 complétées par des tables de 3 (`tailles`), triées par niveau (classement ATP du début de séance ; sans match ATP : « fort » ou « débutant » touché par le professeur, `DB.niv`). Les inaptes marquent, d'abord aux tables de 3. On évite de remettre les mêmes élèves à 3 (`ranger`, `fois3`).
+- `DB.compo['classe|séance'] = {sce, t:[[noms]…], d:{index de table:marqueur}, ts}`. Envoyé aux téléphones par le QR du jour (`tb`, codé par `G26.versQR`), en clair (`tbx`) pour la saisie à la main. Le niveau reste sur l'appareil : ni affiché en grand, ni envoyé.
+- Appel modifié après coup : `ajuster` retire les partis et place les arrivés en déplaçant le moins d'élèves possible ; les numéros de table ne changent pas.
+- Résultat retenu par SCE (`retenues`, `prof-gareeps26.js`) : la table où l'élève a joué le plus de balles, à égalité la première. Un volontaire garde donc son premier résultat, une SCE interrompue est remplacée par une SCE complète.
+- Une seule SCE reçue : polygone noté sur le niveau seul, sur le total niveau + progression (`prof-note-g26.js`).
+- Observations des observateurs : dans le fichier du Nuage, pas dans le QR (`obs:null` = pas transmis).
+
 ## Tournoi ATP — `prof-atp.js` (mis à jour le 25/12/2026)
 - Matchs : `DB.atp[id]`. Décisions du professeur, gardées quand le même match revient (QR, fichier, Grist) : `x` supprimé, `cor` + `o` corrigé (saisie d'origine), `ok` validé, `gx` supprimé aussi dans Grist (classe « (supprimé) … »).
 - Même match saisi sur deux téléphones : `G26.atpDoublons` (saisies qui se chevauchent, même vainqueur, score proche) ; compté une fois.
